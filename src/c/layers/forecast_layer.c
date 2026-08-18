@@ -14,6 +14,13 @@
 #define BOTTOM_AXIS_FONT_OFFSET 4 // Adjustment for whitespace at top of font
 #define BOTTOM_AXIS_H 10          // Height of the bottom axis (hour labels)
 #define MARGIN_TEMP_H 7           // Height of margins for the temperature plot
+#define MARGIN_HUMIDITY_H 4       // Height of margins for the humidity plot
+// Humidity rarely uses the whole 0-100% range, so the line is plotted against a window
+// fitted to the data instead of the precipitation scale. The window edges snap outwards
+// to a multiple of HUMIDITY_WINDOW_STEP and span at least HUMIDITY_MIN_SPAN points, so a
+// calm day stays visibly calm and the scale does not jitter on every refresh.
+#define HUMIDITY_WINDOW_STEP 10
+#define HUMIDITY_MIN_SPAN 30
 // emery: reserve extra bottom space for larger hour labels and tick marks.
 #ifdef PBL_PLATFORM_EMERY
 #define HOUR_LABEL_MIN_SPACING 24 // Minimum horizontal spacing for hour labels
@@ -93,6 +100,61 @@ static RenderSpec make_render_spec()
     }
 
     return spec;
+}
+
+static void compute_humidity_window(const uint8_t *humidities, int num_entries, int *out_lo, int *out_hi)
+{
+    int lo = humidities[0];
+    int hi = humidities[0];
+    for (int i = 1; i < num_entries; ++i)
+    {
+        if (humidities[i] < lo)
+        {
+            lo = humidities[i];
+        }
+        else if (humidities[i] > hi)
+        {
+            hi = humidities[i];
+        }
+    }
+
+    // Persisted trends can be shorter than num_entries, so guard against stale bytes
+    // outside the percentage range before fitting the window.
+    if (hi > 100)
+    {
+        hi = 100;
+    }
+    if (lo > 100)
+    {
+        lo = 100;
+    }
+
+    // Snap both edges outwards onto the step grid so small changes in the forecast
+    // do not shift the whole line between refreshes.
+    lo = (lo / HUMIDITY_WINDOW_STEP) * HUMIDITY_WINDOW_STEP;
+    hi = ((hi + HUMIDITY_WINDOW_STEP - 1) / HUMIDITY_WINDOW_STEP) * HUMIDITY_WINDOW_STEP;
+
+    // Widen a narrow window around the data, then slide it back inside [0, 100].
+    // HUMIDITY_MIN_SPAN <= 100, so one nudge per edge is always enough.
+    const int deficit = HUMIDITY_MIN_SPAN - (hi - lo);
+    if (deficit > 0)
+    {
+        lo -= deficit / 2;
+        hi += deficit - deficit / 2;
+    }
+    if (lo < 0)
+    {
+        hi -= lo;
+        lo = 0;
+    }
+    if (hi > 100)
+    {
+        lo -= hi - 100;
+        hi = 100;
+    }
+
+    *out_lo = lo;
+    *out_hi = hi;
 }
 
 static ForecastLayout compute_layout(GRect bounds)
@@ -506,6 +568,13 @@ static void forecast_update_proc(Layer *layer, GContext *ctx)
     const int temp_plot_h = h - MARGIN_TEMP_H * 2 - BOTTOM_AXIS_H;
     const int range_safe = range > 0 ? range : 1;
 
+    // Fit the humidity window to the data; the span is never zero after widening.
+    int humidity_lo, humidity_hi;
+    compute_humidity_window(humidities, num_entries, &humidity_lo, &humidity_hi);
+    const int humidity_span = humidity_hi - humidity_lo;
+    const int humidity_span_safe = humidity_span > 0 ? humidity_span : 1;
+    const int humidity_plot_h = h - MARGIN_HUMIDITY_H * 2 - BOTTOM_AXIS_H;
+
     // Draw a bounding box for each data entry (the -1 is since we don't want a gap on either side).
     // Pixels per entry is the exact rational graph_w/span; entry positions use integer
     // multiply-before-divide so the soft-float library stays out of the binary.
@@ -532,10 +601,19 @@ static void forecast_update_proc(Layer *layer, GContext *ctx)
         int precip_h = precip * (h - BOTTOM_AXIS_H) / 100;
         s_points_precip[i] = GPoint(entry_x, h - BOTTOM_AXIS_H - precip_h);
 
-        // Save a point for the humidity reading (shares the 0-100% scale with precipitation)
+        // Save a point for the humidity reading (plotted against its own fitted window
+        // rather than the precipitation 0-100% scale, which flattens a typical day)
         int humidity = humidities[i];
-        int humidity_h = humidity * (h - BOTTOM_AXIS_H) / 100;
-        s_points_humidity[i] = GPoint(entry_x, h - BOTTOM_AXIS_H - humidity_h);
+        if (humidity < humidity_lo)
+        {
+            humidity = humidity_lo;
+        }
+        else if (humidity > humidity_hi)
+        {
+            humidity = humidity_hi;
+        }
+        const int humidity_h = ((humidity - humidity_lo) * humidity_plot_h) / humidity_span_safe;
+        s_points_humidity[i] = GPoint(entry_x, h - BOTTOM_AXIS_H - MARGIN_HUMIDITY_H - humidity_h);
 
         // Save a point for the temperature reading
         int temp = temps[i];
