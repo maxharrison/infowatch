@@ -6,6 +6,10 @@
     "pebble-app"
   ],
   "private": true,
+  "scripts": {
+    "build:pkjs": "node scripts/build-pkjs.js",
+    "typecheck": "tsc -p tsconfig.json"
+  },
   "dependencies": {
     "suncalc": "^1.9.0"
   },
@@ -86,5 +90,10 @@
       "CLAY_SECOND_CITY_OFFSET",
       "CLAY_SECOND_CITY_LABEL"
     ]
+  },
+  "devDependencies": {
+    "@swc/core": "^1.16.31",
+    "@types/suncalc": "^1.9.2",
+    "typescript": "^7.1.2"
   }
 }

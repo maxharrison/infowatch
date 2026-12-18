@@ -6,53 +6,63 @@ If you need runtime logs, `scripts/install-emulator.sh --logs` runs it in an emu
 
 ### Building in Claude Code on the web / remote sessions
 
-The web/remote environment now has **full internet access** and is provisioned with the ARM toolchain at startup, so **you can compile C locally.** `mise` itself is **not** installed (and `mise.run` is still proxy-blocked) — you don't need it. Use the `pebble` CLI / `scripts/*.sh` directly.
+The web/remote environment now has **full internet access** and is provisioned with the ARM toolchain at startup, so **you can build locally.** `mise` itself is **not** installed (and `mise.run` is still proxy-blocked) — you don't need it. Use the `pebble` CLI / `scripts/*.sh` directly.
 
 Expected environment (provisioned before the session starts):
 
 - `arm-none-eabi-gcc` + binutils + newlib via apt. The Pebble SDK does **not** bundle its own ARM toolchain — it shells out to this system one, so it must be present.
 - `pebble-tool` installed via **pipx** (`pipx install pebble-tool==5.0.38`). Install it with pipx, **not** system `pip` — system pip fails building the `pyqrcode` dependency against Debian's patched setuptools.
 - The pinned Pebble SDK pre-downloaded: `yes | pebble sdk install 4.17` (the version in `pebble-sdk-version`).
+- Rust via **rustup** (`curl https://sh.rustup.rs -sSf | sh -s -- -y --profile minimal`), with `~/.cargo/bin` on `PATH`. `rust-toolchain.toml` makes rustup fetch the stable toolchain and the Pebble targets on first build. Building `pebble-sdk` runs bindgen, so the host also needs a C compiler and libclang.
+- Node.js + `npm install` (TypeScript and SWC for PebbleKit JS).
 
-To build: run `scripts/build.sh` (activates the pinned SDK, prepares the fixture, runs `pebble build`). It compiles the emery target and writes `build/infowatch.pbw`. If `pebble` isn't on `PATH`, add `export PATH="$HOME/.local/bin:$PATH"`.
+To build: run `scripts/build.sh` (activates the pinned SDK, prepares the fixture, typechecks and compiles the TypeScript, runs `pebble build`). `pebble build` runs `cargo build` for the watch app, links it, and writes `build/infowatch.pbw`. If `pebble` or `cargo` isn't on `PATH`, add `export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"`.
 
 If the toolchain is somehow missing (e.g. the startup provisioning didn't run), the install commands above are the recovery path; a **SessionStart hook** running them is a reasonable local loop. There is currently **no GitHub Actions CI** (only `.github/dependabot.yml`), so nothing compiles on push — verify builds locally before pushing.
 
-## Pebble C build gotchas
+## Project layout
 
-The build compiles with `-std=c99 -Wall -Wextra -Werror`, so **a warning fails the build.** A few warnings are downgraded to non-fatal (`-Wno-error=format-truncation`, `-Wno-error=unused-function`, `-Wno-error=unused-variable`, `-Wno-error=unused-value`, and a handful of others); everything else is a hard error. Assume any warning you introduce will fail unless it's on that list.
+- `src/watch/` — the watch app, in Rust (`no_std`) on the [`pebble-sdk`](https://codeberg.org/pebble-rust/pebble-sdk) crate. Cargo builds it as a static library (`Cargo.toml`, `.cargo/config.toml`); `wscript` runs cargo once per platform and links the result.
+  - `lib.rs` (entry point), `message.rs` (AppMessage in/out), `storage.rs` (persist keys), `config.rs` (Clay settings blob), `clock.rs` (time/battery, with fixture overrides), `gfx.rs` + `system.rs` (the only `unsafe`: raw Pebble APIs `pebble-sdk` does not wrap yet), `ui/` (one module per layer).
+- `src/c/resources.c` — tiny shim re-exporting bitmap resource IDs (the SDK only emits them as a C enum).
+- `src/pkjs/` — the phone side (PebbleKit JS) in TypeScript. `scripts/build-pkjs.js` compiles each `.ts` to an ES5 `.js` beside it (gitignored); `npm run typecheck` runs `tsc`.
 
-- **Don't redefine macros from `pebble.h`.** It already defines `MINUTES_PER_DAY`, `SECONDS_PER_DAY`, `HOURS_PER_DAY`, `MINUTES_PER_HOUR`, `SECONDS_PER_MINUTE`, etc. Redefining one (even to the same value) is a `-Werror` failure. Grep `pebble.h` before adding a time/units constant. (This exact collision broke a build.)
-- **Size `snprintf` buffers for the max possible output**, not the typical case — tight buffers trip `-Wformat-truncation`.
-- New `.c` files under `src/c/**` are auto-globbed by `wscript`; no manual registration needed.
+## Rust build gotchas
+
+- **`time_t` is `i32`** on Pebble. Keep timestamps as `sys::time_t` and avoid 64-bit division (it pulls in helpers that cost RAM).
+- **No `format!`** — it crashes on the watch. Use `pebble_sdk::fmt!` (ufmt) and wrap text for C APIs in a `CString`.
+- **Message keys** come from `build/js/message_keys.json`, which `wscript` writes from `package.json` before cargo runs; `message_keys!` reads it at compile time. Running `cargo build` by hand before any `pebble build` fails for that reason.
+- **Window load handlers run inside `APP.show`** — don't call `APP.set_tick_handler`, `set_message_handler` or `show` from them.
+- **Fixtures and memory logging** reach Rust as compile-time env vars (`FCW2_FIXTURE_*`, `FCW2_ENABLE_MEMORY_LOGGING`, read with `option_env!`); `wscript` sets them from `FIXTURE` / `ENABLE_MEMORY_LOGGING`.
+- Run `cargo clippy --release` and `cargo fmt` before committing; `pebble build` does not run them.
 
 ## Platform coverage
 
-The build now targets **emery** only (Pebble Time 2, 200x228 screen) — see `targetPlatforms` in `package.json`. The other platforms (`aplite`, `basalt`, `diorite`, `flint`, all rectangular 144x168) are no longer built. Layout code still branches on `#ifdef PBL_PLATFORM_EMERY`; the non-emery path derived from `layer_get_bounds` (screen-size-dynamic) is retained so the code can target those platforms again if the list is restored.
+The build now targets **emery** only (Pebble Time 2, 200x228 screen) — see `targetPlatforms` in `package.json`. The other platforms (`aplite`, `basalt`, `diorite`, `flint`, all rectangular 144x168) are no longer built. Layout code still branches on `ui::EMERY` (a `const` from `Platform::current()`, the Rust form of `PBL_PLATFORM_EMERY`); the non-emery 144x168 layout is retained so the code can target those platforms again if the list is restored. `wscript` maps each platform to its Rust target (`RUST_TARGETS`).
 
 ## Adding a setting or weather field (end-to-end plumbing)
 
 These features thread through several files. Miss one and it silently no-ops. Follow the whole chain:
 
 **A Clay config setting** (user-facing option):
-1. `src/pkjs/clay/config.js` — add the UI control (`messageKey`).
-2. `src/pkjs/index.js` — add a default in `getDefaultClaySettings()` and send it in `sendClaySettings()` (as a `CLAY_*` key).
+1. `src/pkjs/clay/config.ts` — add the UI control (`messageKey`).
+2. `src/pkjs/index.ts` — add a default in `getDefaultClaySettings()` and send it in `sendClaySettings()` (as a `CLAY_*` key).
 3. `package.json` — add the `CLAY_*` key to `pebble.messageKeys`.
-4. `src/c/appendix/app_message.c` — read the tuple in the **clay-config branch** and populate `Config`. Read new tuples with a null-guard rather than adding them to the branch's `&&` gate, so older payloads still parse.
-5. `src/c/appendix/config.h` — add the field to `Config`; set defaults in `config.c` (`config_defaults`) **and** `persist.c` (`persist_init`). `Config` is persisted as a raw blob, so **append new fields at the END** for backward compatibility with configs written before the field existed.
+4. `src/watch/message.rs` — read the value in `receive_settings` and set it on the `Config`. Treat new keys as optional rather than adding them to the required set, so older payloads still parse.
+5. `src/watch/config.rs` — add the field to `Config` and `Config::DEFAULT`, and to `encode`/`decode`. `Config` is persisted as a fixed byte layout (matching the old C struct), so **append new fields at the END** for backward compatibility with configs written before the field existed.
 
 **A weather data field** (fetched, shown on the watch):
 1. `package.json` — add the message key.
-2. `src/pkjs/weather/*.js` — set it on the provider in `withProviderData` (per provider), and include it in `getPayload()` in `provider.js`. Use a sentinel (e.g. `-1`) for "not supplied" so the watch can hide it.
-3. `src/c/appendix/app_message.c` — read + persist it in the **weather branch** (optional tuple; guard for missing).
-4. `src/c/appendix/persist.c/.h` — add get/set and a default in `persist_init`.
-5. Render it in the relevant layer.
+2. `src/pkjs/weather/*.ts` — set it on the provider in `withProviderData` (per provider), and include it in `getPayload()` in `provider.ts`. Use a sentinel (e.g. `-1`) for "not supplied" so the watch can hide it.
+3. `src/watch/message.rs` — read + persist it in `receive_weather` (optional; handle it missing).
+4. `src/watch/storage.rs` — add a persist key, get/set, and a default in `init`.
+5. Render it in the relevant `src/watch/ui/` module.
 
-**Fixtures** (`fixtures/*.json`, selected via `FIXTURE=<name>`): carry `claySettings` and `weather` blocks for emulator testing. Wire new weather fields through `getFixtureWeatherPayload()` in `index.js`; unknown fields pass through the `prepare-fixture.js` normalizer untouched.
+**Fixtures** (`fixtures/*.json`, selected via `FIXTURE=<name>`): carry `claySettings` and `weather` blocks for emulator testing. Wire new weather fields through `getFixtureWeatherPayload()` in `index.ts`; unknown fields pass through the `prepare-fixture.js` normalizer untouched.
 
-## Pebble SDK C API docs
+## Pebble SDK API docs
 
-The Pebble C API is **not in your training data** — look it up before writing any SDK call you aren't certain of.
+The Pebble C API is **not in your training data** — look it up before writing any SDK call you aren't certain of. The Rust app uses it through `pebble-sdk`: prefer its safe wrappers (source: `~/.cargo/git/checkouts/pebble-sdk-*`, or codeberg), and fall back to `pebble_sdk::sys::*` (bindgen'd C API, same names as the docs) inside `gfx.rs`/`system.rs` for anything unwrapped.
 
 - Primary docs: `https://developer.repebble.com` (Core Devices / RePebble). Community mirror fallback if a page is missing: `https://developer.rebble.io`.
 - The C API lives at `/docs/c/{Module}/{Submodule}/`. **Fetch the submodule page, not a symbol anchor** — the full page carries the related types/enums you'll also need. Symbols are anchor-linked as `/docs/c/{Module}/{Submodule}/#{SymbolName}`.
@@ -67,26 +77,27 @@ C module tree (submodule = the page to fetch):
 
 Quick routing: drawing → `Graphics/Drawing_Primitives/` or `Graphics/Graphics_Context/`; text → `Graphics/Drawing_Text/` or `User_Interface/Layers/TextLayer/`; time/date → `Foundation/Wall_Time/` or `Standard_C/Time/`; battery → `Foundation/Event_Service/BatteryStateService/`; buttons → `User_Interface/Clicks/`; persistent storage → `Foundation/Storage/`.
 
-Caveats: heap is ~24KB — avoid dynamic-allocation patterns that would be fine on a normal system; `APP_LOG` is the logger, not printf; all UI runs on the main app task (AppWorker is a separate background task); PebbleKit JS is ECMAScript 5.1 only; use `PBL_IF_*` macros for platform (Aplite B&W, Basalt color, Chalk round, Diorite) differences.
+Caveats: heap is ~24KB — avoid dynamic-allocation patterns that would be fine on a normal system; `APP_LOG` is the logger, not printf; all UI runs on the main app task (AppWorker is a separate background task); PebbleKit JS is ECMAScript 5.1 only; use `ui::EMERY`, `ui::COLOR` and `ui::if_color` (the Rust forms of the `PBL_*` macros) for platform differences.
 
 ## Debugging
 
-- C: `APP_LOG(APP_LOG_LEVEL_DEBUG, "msg", args)`
-- Heap probes: use `MEMORY_LOG_HEAP("tag")` for dev-only `MEM|...` logs around lifecycle and redraw checkpoints.
+- Rust: `pebble_sdk::debug!("msg {}", value)` (also `info!`, `warn!`, `error!`)
+- Heap probes: use `crate::mem_log!("tag")` for dev-only `MEM|...` logs around lifecycle and redraw checkpoints (compiled out unless `ENABLE_MEMORY_LOGGING=1`).
 - JS: `console.log("msg")`
 
 ## Pebble Memory Tips
 
-- Lazy-load bitmaps and destroy them when they are not needed to keep startup and steady-state heap usage low.
+- Lazy-load bitmaps and destroy them when they are not needed to keep startup and steady-state heap usage low (`gfx::LazyBitmap`).
 - Prefer drawing directly in an update proc over creating extra layer objects when a simple render path is enough.
 - If a UI element only exists to paint pixels, keep it as light as possible instead of modeling it as a full layer.
-- Avoid floating-point math and 64-bit division in watch-side C, prefer integer multiply-before-divide so linked software math helper code doesn't consume heap. See #163.
+- Avoid floating-point math and 64-bit division in watch-side code, prefer integer multiply-before-divide so linked software math helper code doesn't consume heap. See #163.
 
 ## Code Conventions
 
-- For new JavaScript functions, add brief JSDoc (`@param`/`@returns`) annotations since this project does not use TypeScript.
+- PebbleKit JS is TypeScript (`strict`). It is compiled down to ES5, but the runtime has no ES2015+ library: don't use `Promise`, `Map`, `Object.assign`, `Array.prototype.includes`, etc. (`tsconfig.json` only exposes the ES5 lib, so `npm run typecheck` catches most of these).
 - Prefer `Boolean(value)` over `!!value` in new/edited code for readability.
-- When branching on `#ifdef PBL_PLATFORM_EMERY`, add a brief `emery:` comment explaining the Emery-specific behavior.
+- When branching on `EMERY`, add a brief `emery:` comment explaining the Emery-specific behavior.
+- Keep `unsafe` inside `gfx.rs`/`system.rs` (plus raw update procs, which only wrap their context with `Gfx::from_raw`); UI modules stay safe Rust.
 
 ## Code Review
 

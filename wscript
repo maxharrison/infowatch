@@ -1,11 +1,27 @@
 #
-# This file is the default set of rules to compile a Pebble application.
+# Pebble build rules. The watch app is Rust (src/watch, built by cargo into a
+# static library per platform) linked with a small C shim (src/c); the phone
+# side is PebbleKit JS compiled from TypeScript by scripts/build.sh.
 #
-# Feel free to customize this to your needs.
-#
+import os
 import os.path
 import json
 import re
+import subprocess
+
+from waflib.TaskGen import after_method, feature
+
+# Rust target triple for each Pebble platform's CPU.
+RUST_TARGETS = {
+    'aplite': 'thumbv7m-none-eabi',
+    'basalt': 'thumbv7em-none-eabi',
+    'chalk': 'thumbv7em-none-eabi',
+    'diorite': 'thumbv7em-none-eabi',
+    'flint': 'thumbv7em-none-eabi',
+    'emery': 'thumbv8m.main-none-eabi',
+    'gabbro': 'thumbv8m.main-none-eabi',
+}
+RUST_LIB = 'infowatch'
 
 top = '.'
 out = 'build'
@@ -90,45 +106,49 @@ def build(ctx):
             else:
                 ctx.fatal('Fixture watch.battery.charging must be true or false')
 
-    build_worker = os.path.exists('worker_src')
-    binaries = []
+    # Compile-time settings for the Rust app (read with option_env!).
+    rust_env = {}
+    if enable_memory_logging:
+        rust_env['FCW2_ENABLE_MEMORY_LOGGING'] = '1'
+    if fixture_now:
+        for field in ('year', 'month', 'day', 'hour', 'minute', 'second'):
+            rust_env['FCW2_FIXTURE_NOW_{}'.format(field.upper())] = str(fixture_now[field])
+    # watchSettings.timeFormat is validated above but unused: the face always
+    # shows a 24-hour clock (the C app ignored it too).
+    if fixture_battery is not None:
+        rust_env['FCW2_FIXTURE_BATTERY_PERCENT'] = str(fixture_battery['percent'])
+        rust_env['FCW2_FIXTURE_BATTERY_CHARGING'] = fixture_battery['charging']
 
+    # pebble-sdk's message_keys! macro reads the key numbering from here.
+    write_message_keys_json(ctx)
+
+    binaries = []
     cached_env = ctx.env
     for platform in ctx.env.TARGET_PLATFORMS:
         ctx.env = ctx.all_envs[platform]
+        triple = RUST_TARGETS[platform]
+        target_dir = os.path.join(ctx.path.abspath(), 'target', platform)
+        build_rust(ctx, platform, triple, target_dir, rust_env)
+
         # Suppress SDK linker-script RWX segment noise.
         # Pebble's single APP region is expected: https://sourceware.org/binutils/docs/ld/Options.html#index-_002d_002dwarn_002drwx_002dsegments
-        ctx.env.LINKFLAGS += ['-Wl,--no-warn-rwx-segments']
-        if enable_memory_logging:
-            ctx.env.CFLAGS += ['-DFCW2_ENABLE_MEMORY_LOGGING=1']
-        if fixture_now:
-            ctx.env.CFLAGS += [
-                '-DFCW2_FIXTURE_NOW_YEAR={}'.format(fixture_now['year']),
-                '-DFCW2_FIXTURE_NOW_MONTH={}'.format(fixture_now['month']),
-                '-DFCW2_FIXTURE_NOW_DAY={}'.format(fixture_now['day']),
-                '-DFCW2_FIXTURE_NOW_HOUR={}'.format(fixture_now['hour']),
-                '-DFCW2_FIXTURE_NOW_MINUTE={}'.format(fixture_now['minute']),
-                '-DFCW2_FIXTURE_NOW_SECOND={}'.format(fixture_now['second']),
-            ]
-        if fixture_clock_24h is not None:
-            ctx.env.CFLAGS += ['-DFCW2_FIXTURE_CLOCK_24H={}'.format(fixture_clock_24h)]
-        if fixture_battery is not None:
-            ctx.env.CFLAGS += [
-                '-DFCW2_FIXTURE_BATTERY_PERCENT={}'.format(fixture_battery['percent']),
-                '-DFCW2_FIXTURE_BATTERY_CHARGING={}'.format(fixture_battery['charging']),
-            ]
+        ctx.env.LINKFLAGS += [
+            '-Wl,--no-warn-rwx-segments',
+            # Rust's compiler_builtins provides these; avoid duplicates.
+            '-Wl,--exclude-libs,libgcc.a',
+            # No unwinding (panic = "abort"), so no exception index table.
+            '-Wl,--defsym=__exidx_start=0',
+            '-Wl,--defsym=__exidx_end=0',
+        ]
+        lib_dir = os.path.join(target_dir, triple, 'release')
+        ctx.env.STLIBPATH = [lib_dir]
+        ctx.env.STLIB = [RUST_LIB]
+
         ctx.set_group(ctx.env.PLATFORM_NAME)
         app_elf = '{}/pebble-app.elf'.format(ctx.env.BUILD_DIR)
-        ctx.pbl_build(source=ctx.path.ant_glob('src/c/**/*.c'), target=app_elf, bin_type='app')
-
-        if build_worker:
-            worker_elf = '{}/pebble-worker.elf'.format(ctx.env.BUILD_DIR)
-            binaries.append({'platform': platform, 'app_elf': app_elf, 'worker_elf': worker_elf})
-            ctx.pbl_build(source=ctx.path.ant_glob('worker_src/c/**/*.c'),
-                          target=worker_elf,
-                          bin_type='worker')
-        else:
-            binaries.append({'platform': platform, 'app_elf': app_elf})
+        ctx.pbl_build(source=ctx.path.ant_glob('src/c/**/*.c'), target=app_elf, bin_type='app',
+                      rust_lib=ctx.root.find_node(os.path.join(lib_dir, 'lib{}.a'.format(RUST_LIB))))
+        binaries.append({'platform': platform, 'app_elf': app_elf})
     ctx.env = cached_env
 
     ctx.set_group('bundle')
@@ -138,3 +158,45 @@ def build(ctx):
                                          'src/common/**/*.js',
                                          'package.json']),
                    js_entry_file='src/pkjs/index.js')
+
+
+def write_message_keys_json(ctx):
+    """Write build/js/message_keys.json ({name: number}) for message_keys!.
+
+    The SDK also generates this file, but only in a build task that runs
+    after cargo; writing it now (same content) lets cargo see the keys.
+    """
+    keys = dict(ctx.env.MESSAGE_KEYS)
+    path = ctx.env.MESSAGE_KEYS_JSON
+    if not os.path.isdir(os.path.dirname(path)):
+        os.makedirs(os.path.dirname(path))
+    content = json.dumps(keys, sort_keys=True, indent=2)
+    if not os.path.exists(path) or open(path).read() != content:
+        with open(path, 'w') as f:
+            f.write(content)
+
+
+def build_rust(ctx, platform, triple, target_dir, rust_env):
+    """Build the Rust static library for one platform.
+
+    cargo tracks its own dependencies, so it runs on every build (a no-op
+    when nothing changed) before waf links the app.
+    """
+    env = dict(os.environ)
+    env.update(rust_env)
+    env['PEBBLE_PLATFORM'] = platform
+    env['CARGO_TARGET_DIR'] = target_dir
+    cmd = ['cargo', 'build', '--release', '--target', triple]
+    ctx.to_log('Building Rust app for {}: {}\n'.format(platform, ' '.join(cmd)))
+    if subprocess.call(cmd, cwd=ctx.path.abspath(), env=env) != 0:
+        ctx.fatal('cargo build failed for {}'.format(platform))
+
+
+@feature('cprogram')
+@after_method('apply_link')
+def link_rust_lib(self):
+    """waf does not track STLIB files: make the link depend on the Rust
+    library so a rebuilt library relinks the app."""
+    rust_lib = getattr(self, 'rust_lib', None)
+    if rust_lib is not None:
+        self.link_task.dep_nodes.append(rust_lib)

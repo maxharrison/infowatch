@@ -2,6 +2,8 @@
 #
 # Replaces the old mise tasks. Requires the Pebble toolchain on PATH:
 #   - arm-none-eabi-gcc + binutils + newlib (apt)
+#   - Rust via rustup (cargo on PATH; rust-toolchain.toml pulls the targets)
+#   - Node.js (npm install, for the TypeScript build)
 #   - pebble-tool (pipx install pebble-tool==5.0.38)
 #   - Pebble SDK from pebble-sdk-version (pebble sdk install <version>)
 # In the remote/web env these are provisioned at startup. See CLAUDE.md.
