@@ -2,7 +2,9 @@
 
 ## Building
 
-Prerequisites: [Node.js](https://nodejs.org/en/) and the Pebble toolchain.
+Prerequisites: [Node.js](https://nodejs.org/en/), [Rust](https://rustup.rs) (via rustup) and the Pebble toolchain.
+
+The watch app is written in Rust (`src/watch/`, on the [`pebble-sdk`](https://codeberg.org/pebble-rust/pebble-sdk) crate) and the phone-side PebbleKit JS in TypeScript (`src/pkjs/`).
 
 Install the toolchain (Debian/Ubuntu):
 
@@ -17,6 +19,13 @@ pipx install pebble-tool==5.0.38
 
 # Pre-download the pinned SDK (from pebble-sdk-version)
 yes | pebble sdk install "$(cat pebble-sdk-version)"
+
+# Rust. rust-toolchain.toml selects stable and the Pebble targets, which
+# rustup installs on first build. pebble-sdk's build script runs bindgen, so a
+# host C compiler and libclang are needed too.
+curl https://sh.rustup.rs -sSf | sh -s -- -y --profile minimal
+sudo apt-get install -y build-essential libclang-dev
+export PATH="$HOME/.cargo/bin:$PATH"
 ```
 
 Then build:
@@ -29,13 +38,15 @@ npm install
 make build
 ```
 
-This builds the project with the Pebble SDK version pinned in `pebble-sdk-version` and provisioned by the repo scripts. The `.pbw` output can be found in the `build` directory.
+This typechecks and compiles the TypeScript, then runs `pebble build`, which builds the Rust app with cargo (one static library per platform, under `target/`) and links it with the Pebble SDK version pinned in `pebble-sdk-version`. The `.pbw` output can be found in the `build` directory.
+
+Before committing Rust changes, run `cargo fmt` and `cargo clippy --release` (after at least one `make build`, which generates the message keys the crate needs).
 
 ## Project manifest
 
-`package.json` is a plain, committed Pebble manifest (top-level `pebble` object). It is checked in so the project can be imported and built directly by [CloudPebble](https://cloudpebble.net) — add this GitHub repo as a source and it builds without any local tooling.
+`package.json` is a plain, committed Pebble manifest (top-level `pebble` object): app metadata, message keys and resources. The build generates the message-key numbering the Rust app uses from it. (Importing the repo into CloudPebble no longer works: it cannot build Rust or compile the TypeScript.)
 
-`src/pkjs/active-fixture.generated.js` (default `module.exports = null`) is committed for the same reason, since `src/pkjs/index.js` requires it unconditionally. Local fixture builds overwrite it; don't commit that regenerated version. Restore the committed default with `FIXTURE= node scripts/prepare-fixture.js`.
+`src/pkjs/active-fixture.generated.js` (default `module.exports = null`) is committed because `src/pkjs/index.ts` requires it unconditionally. Local fixture builds overwrite it; don't commit that regenerated version. Restore the committed default with `FIXTURE= node scripts/prepare-fixture.js`.
 
 If you want the extra Pebble heap debug logs, set `ENABLE_MEMORY_LOGGING=1` in your `.env` before building or installing.
 

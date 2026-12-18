@@ -6,9 +6,9 @@
 build
 node_modules
 src/pkjs/dev-config.js
-# active-fixture.generated.js is committed (default: module.exports = null) so the
-# repo can be imported/built directly by CloudPebble. Local fixture builds
-# regenerate it; don't commit that version.
+# active-fixture.generated.js is committed (default: module.exports = null)
+# because index.ts requires it. Local fixture builds regenerate it; don't
+# commit that version.
 !opencode.jsonc
 !AGENTS.md
 # PebbleKit JS is written in TypeScript; scripts/build-pkjs.js compiles each
@@ -16,3 +16,6 @@ src/pkjs/dev-config.js
 src/pkjs/**/*.js
 !src/pkjs/clay/_source.js
 !src/pkjs/active-fixture.generated.js
+# Rust (watch app): cargo settings are committed, build output is not.
+!.cargo/
+/target

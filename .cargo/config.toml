@@ -1,0 +1,18 @@
+# Rust targets for the Pebble platforms (see wscript for the platform map).
+# These flags are required for PebbleOS app binaries.
+[build]
+# Default for `cargo check` / IDEs; wscript always passes --target explicitly.
+target = "thumbv8m.main-none-eabi"
+
+[env]
+# Default platform for `cargo check`; wscript sets this per platform.
+PEBBLE_PLATFORM = "emery"
+
+[target."thumbv8m.main-none-eabi"]
+rustflags = ["-C", "code-model=large", "-C", "relocation-model=pie"]
+
+[target."thumbv7em-none-eabi"]
+rustflags = ["-C", "code-model=large", "-C", "relocation-model=pie"]
+
+[target."thumbv7m-none-eabi"]
+rustflags = ["-C", "code-model=large", "-C", "relocation-model=pie"]

@@ -1,0 +1,27 @@
+# Watch-side app (Rust). Built as a static library and linked into the Pebble
+# app by wscript; the app's version, resources and message keys live in
+# package.json.
+[package]
+name = "infowatch"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/watch/lib.rs"
+crate-type = ["staticlib"]
+test = false
+doctest = false
+bench = false
+
+[dependencies]
+pebble-sdk = { git = "https://codeberg.org/pebble-rust/pebble-sdk.git", rev = "6d4880a0feceb2f97b7a8c0e8b819e82f61e90a5" }
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
+
+[profile.dev]
+panic = "abort"
