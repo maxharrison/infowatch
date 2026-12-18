@@ -1,6 +1,6 @@
 // Pebble SDK named color constants, stored as Clay-compatible RGB integers.
 // Source: https://developer.repebble.com/docs/c/Graphics/Graphics_Types/Color_Definitions/
-module.exports = {
+const pebbleColors: { [name: string]: number } = {
     GColorBlack: 0x000000,
     GColorOxfordBlue: 0x000055,
     GColorDukeBlue: 0x0000AA,
@@ -66,3 +66,5 @@ module.exports = {
     GColorPastelYellow: 0xFFFFAA,
     GColorWhite: 0xFFFFFF
 };
+
+export = pebbleColors;

@@ -1,7 +1,7 @@
-var meta = require('../../../package.json');
-var versionLabel = "v" + meta.version;
+const meta: { version: string } = require('../../../package.json');
+const versionLabel = 'v' + meta.version;
 
-module.exports = [
+const clayConfig = [
     {
         "type": "heading",
         "defaultValue": "ForecasWatch2"
@@ -271,4 +271,6 @@ module.exports = [
         "type": "text",
         "defaultValue": versionLabel
     }
-]
+];
+
+export = clayConfig;
