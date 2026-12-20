@@ -23,6 +23,7 @@ static CURRENT_TEMP: u32 = 9;
 pub(crate) static CONFIG: u32 = 11;
 static UV_INDEX: u32 = 12;
 static HUMIDITY_TREND: u32 = 13;
+static AIR_QUALITY: u32 = 14;
 
 /// Largest number of hourly forecast entries the watch keeps.
 pub const MAX_FORECAST_ENTRIES: usize = 24;
@@ -61,6 +62,9 @@ pub fn init() {
     }
     if !exists(&UV_INDEX) {
         persist.write_int(&UV_INDEX, -1); // -1 means "unknown / not provided"
+    }
+    if !exists(&AIR_QUALITY) {
+        persist.write_int(&AIR_QUALITY, -1); // -1 means "unknown / not provided"
     }
     if !exists(&CITY) {
         set_city(c"Koji");
@@ -116,6 +120,11 @@ pub fn current_temp() -> i32 {
 
 pub fn uv_index() -> i32 {
     read_int(&UV_INDEX)
+}
+
+/// Air quality index, or -1 when the phone could not get one.
+pub fn air_quality() -> i32 {
+    read_int(&AIR_QUALITY)
 }
 
 pub fn sun_event_start_type() -> i32 {
@@ -206,6 +215,10 @@ pub fn set_current_temp(value: i32) {
 
 pub fn set_uv_index(value: i32) {
     APP.persist.write_int(&UV_INDEX, value);
+}
+
+pub fn set_air_quality(value: i32) {
+    APP.persist.write_int(&AIR_QUALITY, value);
 }
 
 pub fn set_city(city: &CStr) {

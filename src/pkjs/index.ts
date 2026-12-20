@@ -491,6 +491,9 @@ function getFixtureWeatherPayload(fixture: Fixture): AppMessagePayload | null {
     if (typeof weather.uv === 'number') {
         provider.uvIndex = weather.uv;
     }
+    if (typeof weather.airQuality === 'number') {
+        provider.airQuality = weather.airQuality;
+    }
     provider.startTime = weather.startEpoch;
     provider.tempTrend = Array.isArray(weather.temps) ? weather.temps.slice(0) : [];
     provider.precipTrend = Array.isArray(weather.precipPct) ? weather.precipPct.map(function(probabilityPercent) {

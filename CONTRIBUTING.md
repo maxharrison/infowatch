@@ -119,6 +119,8 @@ Fixtures currently support:
 - `claySettings`: Clay-compatible settings keyed by `messageKey`, such as `"firstWeek": "curr"`. Color settings use Pebble SDK color constants like `"GColorOrange"` from the Rebble color definitions: https://developer.rebble.io/docs/c/Graphics/Graphics_Types/Color_Definitions/
 - `weather.city`: weather status city label.
 - `weather.currentTemp`: current temperature in Fahrenheit.
+- `weather.uv`: optional UV index.
+- `weather.airQuality`: optional air quality index.
 - `weather.startHour`: local hour for the first forecast entry; fixture prep converts it to the runtime forecast timestamp.
 - `weather.temps`: hourly Fahrenheit forecast values.
 - `weather.precipPct`: hourly precipitation percentages, 0-100.
