@@ -6,6 +6,7 @@
 #   - Node.js (npm install, for the TypeScript build)
 #   - pebble-tool (pipx install pebble-tool==5.0.38)
 #   - Pebble SDK from pebble-sdk-version (pebble sdk install <version>)
+# Locally, `nix develop` provides these (see flake.nix).
 # In the remote/web env these are provisioned at startup. See CLAUDE.md.
 
 .PHONY: build rebuild clean install install-phone install-cloud install-emulator emu kill-emulator kill

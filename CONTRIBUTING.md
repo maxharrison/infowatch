@@ -6,7 +6,9 @@ Prerequisites: [Node.js](https://nodejs.org/en/), [Rust](https://rustup.rs) (via
 
 The watch app is written in Rust (`src/watch/`, on the [`pebble-sdk`](https://codeberg.org/pebble-rust/pebble-sdk) crate) and the phone-side PebbleKit JS in TypeScript (`src/pkjs/`).
 
-Install the toolchain (Debian/Ubuntu):
+With [Nix](https://nixos.org), `nix develop` gives you everything (pebble-tool, Node, rustup, libclang) on macOS or Linux. Then run `make build` as usual. The first build downloads the pinned Pebble SDK.
+
+Without Nix, install the toolchain (Debian/Ubuntu):
 
 ```bash
 # ARM toolchain + pipx (the Pebble SDK uses the system arm-none-eabi-gcc)
@@ -142,9 +144,9 @@ scripts/install-emulator.sh --logs
 
 ## Upgrading pebble-tool
 
-This project pins `pebble-tool` to an exact version (installed via pipx; see the build prerequisites above).
+This project pins `pebble-tool` to an exact version (installed via pipx; see the build prerequisites above). `flake.nix` pins its own version for `nix develop`.
 
-To bump the pinned version, install the new version and update the references in `CONTRIBUTING.md` and `CLAUDE.md`:
+To bump the pinned version, install the new version and update the references in `flake.nix`, `CONTRIBUTING.md` and `CLAUDE.md`:
 
 ```bash
 pipx install --force pebble-tool==<new-version>
