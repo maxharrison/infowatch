@@ -1,0 +1,116 @@
+#
+# Pebble build rules. The watch app is Rust (src/watch, built by cargo into a
+# static library per platform) linked with an empty C file (src/c); the phone
+# side is plain PebbleKit JS (src/pkjs).
+#
+import os
+import os.path
+import json
+import subprocess
+
+from waflib.TaskGen import after_method, feature
+
+# Rust target triple for each Pebble platform's CPU.
+RUST_TARGETS = {
+    'aplite': 'thumbv7m-none-eabi',
+    'basalt': 'thumbv7em-none-eabi',
+    'chalk': 'thumbv7em-none-eabi',
+    'diorite': 'thumbv7em-none-eabi',
+    'flint': 'thumbv7em-none-eabi',
+    'emery': 'thumbv8m.main-none-eabi',
+    'gabbro': 'thumbv8m.main-none-eabi',
+}
+RUST_LIB = 'ask'
+
+top = '.'
+out = 'build'
+
+
+def options(ctx):
+    ctx.load('pebble_sdk')
+
+
+def configure(ctx):
+    ctx.load('pebble_sdk')
+
+
+def build(ctx):
+    ctx.load('pebble_sdk')
+
+    # pebble-sdk's message_keys! macro reads the key numbering from here.
+    write_message_keys_json(ctx)
+
+    binaries = []
+    cached_env = ctx.env
+    for platform in ctx.env.TARGET_PLATFORMS:
+        ctx.env = ctx.all_envs[platform]
+        triple = RUST_TARGETS[platform]
+        target_dir = os.path.join(ctx.path.abspath(), 'target', platform)
+        build_rust(ctx, platform, triple, target_dir)
+
+        # Suppress SDK linker-script RWX segment noise.
+        # Pebble's single APP region is expected: https://sourceware.org/binutils/docs/ld/Options.html#index-_002d_002dwarn_002drwx_002dsegments
+        ctx.env.LINKFLAGS += [
+            '-Wl,--no-warn-rwx-segments',
+            # Rust's compiler_builtins provides these; avoid duplicates.
+            '-Wl,--exclude-libs,libgcc.a',
+            # No unwinding (panic = "abort"), so no exception index table.
+            '-Wl,--defsym=__exidx_start=0',
+            '-Wl,--defsym=__exidx_end=0',
+        ]
+        lib_dir = os.path.join(target_dir, triple, 'release')
+        ctx.env.STLIBPATH = [lib_dir]
+        ctx.env.STLIB = [RUST_LIB]
+
+        ctx.set_group(ctx.env.PLATFORM_NAME)
+        app_elf = '{}/pebble-app.elf'.format(ctx.env.BUILD_DIR)
+        ctx.pbl_build(source=ctx.path.ant_glob('src/c/**/*.c'), target=app_elf, bin_type='app',
+                      rust_lib=ctx.root.find_node(os.path.join(lib_dir, 'lib{}.a'.format(RUST_LIB))))
+        binaries.append({'platform': platform, 'app_elf': app_elf})
+    ctx.env = cached_env
+
+    ctx.set_group('bundle')
+    ctx.pbl_bundle(binaries=binaries,
+                   js=ctx.path.ant_glob(['src/pkjs/**/*.js', 'package.json']),
+                   js_entry_file='src/pkjs/index.js')
+
+
+def write_message_keys_json(ctx):
+    """Write build/js/message_keys.json ({name: number}) for message_keys!.
+
+    The SDK also generates this file, but only in a build task that runs
+    after cargo; writing it now (same content) lets cargo see the keys.
+    """
+    keys = dict(ctx.env.MESSAGE_KEYS)
+    path = ctx.env.MESSAGE_KEYS_JSON
+    if not os.path.isdir(os.path.dirname(path)):
+        os.makedirs(os.path.dirname(path))
+    content = json.dumps(keys, sort_keys=True, indent=2)
+    if not os.path.exists(path) or open(path).read() != content:
+        with open(path, 'w') as f:
+            f.write(content)
+
+
+def build_rust(ctx, platform, triple, target_dir):
+    """Build the Rust static library for one platform.
+
+    cargo tracks its own dependencies, so it runs on every build (a no-op
+    when nothing changed) before waf links the app.
+    """
+    env = dict(os.environ)
+    env['PEBBLE_PLATFORM'] = platform
+    env['CARGO_TARGET_DIR'] = target_dir
+    cmd = ['cargo', 'build', '--release', '--target', triple]
+    ctx.to_log('Building Rust app for {}: {}\n'.format(platform, ' '.join(cmd)))
+    if subprocess.call(cmd, cwd=ctx.path.abspath(), env=env) != 0:
+        ctx.fatal('cargo build failed for {}'.format(platform))
+
+
+@feature('cprogram')
+@after_method('apply_link')
+def link_rust_lib(self):
+    """waf does not track STLIB files: make the link depend on the Rust
+    library so a rebuilt library relinks the app."""
+    rust_lib = getattr(self, 'rust_lib', None)
+    if rust_lib is not None:
+        self.link_task.dep_nodes.append(rust_lib)

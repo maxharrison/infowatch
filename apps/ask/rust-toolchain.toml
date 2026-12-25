@@ -1,0 +1,6 @@
+# rustup installs this toolchain and the Pebble targets on first use.
+[toolchain]
+channel = "stable"
+targets = ["thumbv8m.main-none-eabi", "thumbv7em-none-eabi", "thumbv7m-none-eabi"]
+components = ["clippy", "rustfmt"]
+profile = "minimal"
