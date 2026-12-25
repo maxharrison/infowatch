@@ -9,7 +9,7 @@
 # Locally, `nix develop` provides these (see flake.nix).
 # In the remote/web env these are provisioned at startup. See AGENTS.md.
 
-.PHONY: build rebuild clean install install-phone install-cloud install-emulator emu kill-emulator kill
+.PHONY: build rebuild clean install install-phone install-cloud install-emulator emu preview kill-emulator kill
 
 # Build PBW (activates pinned SDK, prepares fixture, runs pebble build)
 build:
@@ -37,6 +37,10 @@ cloud: install-cloud
 install-emulator:
 	pebble wipe && scripts/install-emulator.sh
 emu: install-emulator
+
+# Build with sample data, run in the emulator and save a screenshot
+preview:
+	scripts/preview.sh
 
 # Stop running emulator and phone simulator (alias: kill)
 kill-emulator:
