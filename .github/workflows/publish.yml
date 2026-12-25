@@ -1,6 +1,6 @@
 name: Publish
 
-# Bumps package.json's semver MAJOR version by 1 per commit pushed to main
+# Bumps package.json's semver MAJOR version by 1 per push to main
 # (minor/patch always reset to 0), then commits the change back as
 # github-actions[bot]. The `if` guard on the job stops that bump commit's
 # own push from re-triggering this workflow. The publish job then builds that
@@ -10,6 +10,9 @@ on:
   push:
     branches:
       - main
+    paths:
+      - apps/infowatch/**
+      - '!apps/infowatch/**/*.md'
 
 permissions:
   contents: write
@@ -30,18 +33,11 @@ jobs:
 
       - name: Bump semver major version
         working-directory: apps/infowatch
-        env:
-          COMMITS_JSON: ${{ toJson(github.event.commits) }}
         run: |
-          count=$(echo "$COMMITS_JSON" | jq 'length')
-          if [ -z "$count" ] || [ "$count" -lt 1 ]; then
-            count=1
-          fi
-
           # Only the major number is bumped automatically; minor and patch
           # always reset to 0.
           current=$(node -p "require('./package.json').version.split('.')[0]")
-          next=$((current + count))
+          next=$((current + 1))
 
           node -e "
             const fs = require('fs');
@@ -55,7 +51,7 @@ jobs:
             }
           "
 
-          echo "Bumped version: $current -> $next (commits in push: $count)"
+          echo "Bumped version: $current -> $next"
 
       - name: Commit and push
         run: |
@@ -94,3 +90,15 @@ jobs:
           --pbw build/infowatch.pbw
           --non-interactive
           --is-published
+          --release-notes "Build ${GITHUB_SHA::7}"
+          --screenshots store/emery_main.png
+          --replace-screenshots
+
+      # app-update cannot fetch the GitHub token itself, unlike publish.
+      - name: Update the listing description
+        run: |
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://appstore-api.repebble.com" | jq -r .value)
+          echo "::add-mask::$token"
+          PEBBLE_FIREBASE_ID_TOKEN="$token" nix develop ../.. -c \
+            pebble app-update --description "$(cat store/description.txt)"
