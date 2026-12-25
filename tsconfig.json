@@ -1,0 +1,18 @@
+{
+  // Type-checking only (`npm run typecheck`). Emit is done by
+  // scripts/build-pkjs.js with SWC, because PebbleKit JS runs ECMAScript 5.1
+  // and TypeScript 7 no longer emits ES5.
+  "compilerOptions": {
+    "noEmit": true,
+    "target": "ES2015",
+    "lib": ["ES5", "ES2015.Core", "DOM"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["src/pkjs/**/*.ts"]
+}
