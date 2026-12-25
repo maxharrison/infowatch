@@ -8,6 +8,9 @@ set -euo pipefail
 source "$(dirname "$0")/load-env.sh"
 
 export FIXTURE="${FIXTURE-readme}"
+# The emulator ignores daylight saving on the fixture's date, which would shift
+# its times by an hour.
+export TZ=UTC
 emulator="${PEBBLE_EMULATOR:-emery}"
 output="build/preview.png"
 

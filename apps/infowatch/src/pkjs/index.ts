@@ -7,6 +7,7 @@ import customClay = require('./clay/inject');
 import storageKeys = require('./storage-keys');
 import pebbleColors = require('./pebble-colors');
 import secondCity = require('./second-city');
+import calendar = require('./calendar');
 
 // Plain-JS modules: the vendored Clay build and the fixture module that
 // scripts/prepare-fixture.js regenerates for local fixture builds.
@@ -134,6 +135,7 @@ Pebble.addEventListener('ready', function() {
         app.pendingStartupFetch = false;
         fetch(provider, true);
     }
+    calendar.watchCalendar();
     startTick();
 });
 
@@ -185,8 +187,8 @@ function resetFetchAttemptCounter(): void {
 }
 
 /**
- * Check every minute whether the weather needs refreshing, or the second
- * city's clocks have changed.
+ * Check every minute whether the weather needs refreshing, the second city's
+ * clocks have changed, or the next event has started.
  */
 function startTick(): void {
     console.log('Tick from PKJS!');
@@ -197,6 +199,7 @@ function startTick(): void {
         && localStorage.getItem(KEY_SECOND_CITY_OFFSET) !== String(secondCity.currentOffset(app.settings))) {
         sendClaySettings(app.settings);
     }
+    calendar.sendNextEvent();
     setTimeout(startTick, 60 * 1000); // 60 * 1000 milsec = 1 minute
 }
 
@@ -559,6 +562,7 @@ function sendFixtureWeather(fixture: Fixture): void {
     console.log('[fixture] Sending weather fixture: ' + (fixture.name || '(unknown)'));
     Pebble.sendAppMessage(payload, function() {
         console.log('[fixture] Weather fixture sent successfully');
+        Pebble.sendAppMessage(calendar.eventPayload(fixture.event));
     }, function(e) {
         console.log('[fixture] Weather fixture failed: ' + JSON.stringify(e));
     });

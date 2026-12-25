@@ -1,7 +1,7 @@
 //! AppMessage exchange with the PebbleKit JS companion.
 //!
-//! The phone sends two kinds of message: a weather payload and the Clay
-//! settings. At startup the watch tells the phone whether it already holds
+//! The phone sends three kinds of message: a weather payload, the Clay
+//! settings and the next calendar event. At startup the watch tells the phone whether it already holds
 //! usable forecast data, so the phone can fetch immediately if not.
 
 use alloc::ffi::CString;
@@ -66,6 +66,9 @@ fn inbox_received(dict: &mut DictionaryView) {
         return;
     }
     if receive_settings(dict) {
+        return;
+    }
+    if receive_event(dict) {
         return;
     }
     warn!("Bad payload received");
@@ -140,6 +143,17 @@ fn receive_weather(dict: &DictionaryView) -> bool {
     ui::weather_status::refresh();
     ui::calendar::refresh();
     ui::calendar_status::refresh();
+    true
+}
+
+/// Store the next calendar event. Returns false if `dict` is not one.
+fn receive_event(dict: &DictionaryView) -> bool {
+    let (Some(start), Some(name)) = (int(dict.get(keys::EVENT_START)), string(dict.get(keys::EVENT_NAME))) else {
+        return false;
+    };
+    storage::set_event(start as sys::time_t, &name);
+    ui::main_window::refresh_event();
+    ui::forecast::refresh();
     true
 }
 

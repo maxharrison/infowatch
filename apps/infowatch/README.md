@@ -16,6 +16,7 @@ Open source revival of the beloved ForecasWatch watchface. This includes support
 * Second city time (shown beside the main clock, adjusted for daylight saving)
 * Battery indicator
 * Current week calendar (single row)
+* Next calendar event, up to 12 hours ahead (needs Pebble app 2.0.0)
 * 24 hour weather forecast (updates every 30 minutes)
 * Current UV index
 * Current air quality index (US AQI in the US, European AQI elsewhere, from [Open-Meteo](https://open-meteo.com/))
