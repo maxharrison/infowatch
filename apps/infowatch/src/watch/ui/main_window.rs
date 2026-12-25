@@ -59,7 +59,6 @@ pub fn create() {
 /// Rebuild everything that depends on settings.
 pub fn refresh() {
     time::refresh();
-    second_city::refresh();
     weather_status::refresh();
     forecast::refresh();
     calendar::refresh();
@@ -98,8 +97,7 @@ fn load(window: &mut Window) {
             content_w,
             WEATHER_STATUS_HEIGHT,
         )));
-        // Second-city block: a fixed strip on the left of the time row.
-        window.add_child(&mut second_city::create(GRect::new(content_x, time_y, second_city::BLOCK_W, time_h)));
+        window.add_child(&mut second_city::create(GRect::new(content_x, time_y, content_w, time_h)));
         window.add_child(&mut time::create(GRect::new(content_x, time_y, content_w, time_h)));
         window.add_child(&mut calendar::create(GRect::new(content_x, calendar_y, content_w, CALENDAR_HEIGHT)));
         // +1 to stop text clipping
@@ -117,7 +115,7 @@ fn load(window: &mut Window) {
 
         window.add_child(&mut forecast::create(GRect::new(0, forecast_y, w, FORECAST_HEIGHT)));
         window.add_child(&mut weather_status::create(GRect::new(0, weather_status_y, w, WEATHER_STATUS_HEIGHT)));
-        window.add_child(&mut second_city::create(GRect::new(0, time_y, second_city::BLOCK_W, TIME_HEIGHT)));
+        window.add_child(&mut second_city::create(GRect::new(0, time_y, w, TIME_HEIGHT)));
         window.add_child(&mut time::create(GRect::new(0, time_y, w, TIME_HEIGHT)));
         window.add_child(&mut calendar::create(GRect::new(0, CALENDAR_STATUS_HEIGHT, w, CALENDAR_HEIGHT)));
         window.add_child(&mut calendar_status::create(GRect::new(0, 0, w, CALENDAR_STATUS_HEIGHT + 1)));
@@ -149,7 +147,6 @@ fn unload() {
 
 fn minute_tick() {
     time::tick();
-    second_city::refresh();
     // Compare dates rather than watching for midnight: emulator time jumps
     // can change the date without passing through hour 0.
     let now = clock::localtime();
