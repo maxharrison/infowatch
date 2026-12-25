@@ -4,7 +4,8 @@ const storageKeys = {
     LAST_FETCH_ATTEMPT_KEY: 'lastFetchAttempt',
     GEOCODE_CACHE_KEY: 'geocodeCache',
     GEOCODE_BACKOFF_KEY: 'geocodeBackoff',
-    SECOND_CITY_OFFSET_KEY: 'secondCityOffsetSent'
+    SECOND_CITY_OFFSET_KEY: 'secondCityOffsetSent',
+    PEBBLE_WEATHER_KEY: 'movedToPebbleWeather'
 };
 
 export = storageKeys;

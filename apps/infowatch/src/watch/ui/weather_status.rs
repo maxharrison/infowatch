@@ -1,4 +1,5 @@
-//! Weather status row: UV index, air quality index, city name and the next
+//! Weather status row: UV index, air quality index, heart rate (emery only),
+//! city name and the next
 //! sunrise/sunset time with an up/down arrow. (The current temperature is
 //! drawn in the forecast graph.) emery: each reading has a coloured dot, and
 //! the city is in the status row instead.
@@ -6,8 +7,8 @@
 use alloc::ffi::CString;
 
 use pebble_sdk::{
-    GPoint, GRect, Layer, TextAlignment, TextLayer,
-    color::{GCOLOR_CHROME_YELLOW, GCOLOR_CLEAR, GCOLOR_VIVID_CERULEAN, GCOLOR_WHITE},
+    GPoint, GRect, GSize, Layer, TextAlignment, TextLayer,
+    color::{GCOLOR_CHROME_YELLOW, GCOLOR_CLEAR, GCOLOR_RED, GCOLOR_VIVID_CERULEAN, GCOLOR_WHITE},
     fmt, sys,
 };
 
@@ -16,7 +17,7 @@ use crate::{
     clock, config,
     gfx::{self, Align, Font, Gfx, Overflow},
     global::Global,
-    storage,
+    storage, system,
 };
 
 const FONT_18_OFFSET: i16 = 7;
@@ -38,7 +39,11 @@ const ARROW_W: i16 = if EMERY { 8 } else { 6 };
 const DOT_R: i16 = 4;
 const DOT_GAP: i16 = 4;
 const DOT_Y: i16 = 6;
-const READING_GAP: i16 = 10;
+/// Width a reading's dot or heart takes up before its text.
+const ICON_W: i16 = if EMERY { DOT_R * 2 + DOT_GAP } else { 0 };
+const READING_GAP: i16 = if EMERY { 10 } else { MARGIN };
+const MIN_READING_GAP: i16 = 4;
+const READINGS_LEFT: i16 = if EMERY { MARGIN * 2 } else { MARGIN };
 
 /// Downward arrow centred on the origin; rotated 180° to point up.
 const ARROW_POINTS: [GPoint; 6] = [
@@ -54,6 +59,7 @@ const ARROW_POINTS: [GPoint; 6] = [
 struct Text {
     layer: TextLayer,
     frame: GRect,
+    shown: bool,
 }
 
 impl Text {
@@ -65,7 +71,7 @@ impl Text {
         if let Some(font) = font.system().load() {
             layer.set_font(&font);
         }
-        Self { layer, frame }
+        Self { layer, frame, shown: false }
     }
 
     fn set_frame(&mut self, frame: GRect) {
@@ -79,9 +85,10 @@ struct State {
     width: i16,
     uv: Text,
     air_quality: Text,
+    heart_rate: Text,
     city: Text,
     sun_event: Text,
-    /// x just past the UV and air quality readings, for laying out the city.
+    /// x just past the readings, for laying out the city.
     readings_right: i16,
     /// Space the sun event took at the last refresh.
     frame_sun_event: GRect,
@@ -100,18 +107,28 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
     gfx.draw_and_fill_shape(&mut points, angle, offset, if EMERY { GCOLOR_CHROME_YELLOW } else { GCOLOR_WHITE });
     if EMERY {
         STATE.with(|s| {
-            for (text, value, color) in [
-                (&s.uv, storage::uv_index(), GCOLOR_CHROME_YELLOW),
-                (&s.air_quality, storage::air_quality(), GCOLOR_VIVID_CERULEAN),
-            ] {
-                if value >= 0 {
+            let icon_center = |text: &Text| GPoint::new(text.frame.origin.x - DOT_GAP - DOT_R, DOT_Y);
+            for (text, color) in [(&s.uv, GCOLOR_CHROME_YELLOW), (&s.air_quality, GCOLOR_VIVID_CERULEAN)] {
+                if text.shown {
                     gfx.set_fill_color(color);
-                    gfx.fill_circle(GPoint::new(text.frame.origin.x - DOT_GAP - DOT_R, DOT_Y), DOT_R as u16);
+                    gfx.fill_circle(icon_center(text), DOT_R as u16);
                 }
+            }
+            if s.heart_rate.shown {
+                draw_heart(&mut gfx, icon_center(&s.heart_rate));
             }
         });
     }
     crate::mem_log!("weather_status_update:exit");
+}
+
+/// emery: a heart the size of the other readings' dots.
+fn draw_heart(gfx: &mut Gfx, center: GPoint) {
+    let GPoint { x, y } = center;
+    gfx.set_fill_color(GCOLOR_RED);
+    gfx.fill_circle(GPoint::new(x - 2, y - 1), 2);
+    gfx.fill_circle(GPoint::new(x + 2, y - 1), 2);
+    gfx.fill_polygon(&mut [GPoint::new(x - 4, y), GPoint::new(x + 4, y), GPoint::new(x, y + 4)]);
 }
 
 pub fn create(frame: GRect) -> Layer {
@@ -122,6 +139,7 @@ pub fn create(frame: GRect) -> Layer {
         width: w,
         uv: Text::new(GRect::new(MARGIN, SMALL_TEXT_Y, 40, 25), TextAlignment::Left, CITY_FONT),
         air_quality: Text::new(GRect::new(MARGIN, SMALL_TEXT_Y, 40, 25), TextAlignment::Left, CITY_FONT),
+        heart_rate: Text::new(GRect::new(MARGIN, SMALL_TEXT_Y, 40, 25), TextAlignment::Left, CITY_FONT),
         city: Text::new(
             GRect::new(w / 2 - CITY_INIT_WIDTH / 2, -FONT_14_OFFSET, CITY_INIT_WIDTH, 25),
             TextAlignment::Center,
@@ -141,41 +159,67 @@ pub fn create(frame: GRect) -> Layer {
     }
     layer.add_child(&mut state.uv.layer);
     layer.add_child(&mut state.air_quality.layer);
+    if EMERY {
+        layer.add_child(&mut state.heart_rate.layer);
+    }
     layer.add_child(&mut state.sun_event.layer);
     STATE.set(state);
     crate::mem_log!("after_weather_status_layer_create");
     layer
 }
 
-fn measure(text: &CString, font: Font, w: i16, h: i16, align: Align) -> pebble_sdk::GSize {
+fn measure(text: &CString, font: Font, w: i16, h: i16, align: Align) -> GSize {
     gfx::text_size(text, font, GRect::new(0, 0, w, h), Overflow::WordWrap, align)
 }
 
-/// A reading such as "UV3" placed at `left`; hidden (taking no space) when
-/// the phone supplied none (stored value < 0). Returns its right edge.
-fn place_reading(text: &mut Text, label: &str, value: i32, left: i16) -> i16 {
-    let show = value >= 0;
-    text.layer.set_hidden(!show);
-    if !show {
-        return left;
+/// UV, air quality and heart rate readings, left to right from the row's left
+/// edge. Readings without a value are hidden.
+fn refresh_readings(state: &mut State) {
+    // When they would run into the sun event, first close up the gaps, then
+    // drop the space after each label.
+    if !EMERY || !lay_out_readings(state, " ") {
+        lay_out_readings(state, "");
     }
-    let content = CString::new(fmt!("{}{}{}", label, if EMERY { " " } else { "" }, value)).unwrap_or_default();
-    let size = measure(&content, CITY_FONT, 60, 30, Align::Left);
-    text.layer.set_text(content);
-    let x = match (EMERY, left) {
-        (true, 0) => MARGIN * 2 + DOT_R * 2 + DOT_GAP,
-        (true, _) => left + READING_GAP + DOT_R * 2 + DOT_GAP,
-        (false, _) => left + MARGIN,
-    };
-    // Taller than measured, which would clip the tail of the "Q".
-    text.set_frame(GRect::new(x, SMALL_TEXT_Y, size.w, size.h + 4));
-    x + size.w
 }
 
-/// UV and air quality readings, left to right from the row's left edge.
-fn refresh_readings(state: &mut State) {
-    let right = place_reading(&mut state.uv, "UV", storage::uv_index(), 0);
-    state.readings_right = place_reading(&mut state.air_quality, "AQ", storage::air_quality(), right);
+/// Place the readings with `space` after each label. Returns whether they fit.
+fn lay_out_readings(state: &mut State, space: &str) -> bool {
+    let known = |value: i32| (value >= 0).then_some(value);
+    let heart_rate = if EMERY { system::heart_rate() } else { None };
+    let mut readings = [
+        (&mut state.uv, known(storage::uv_index()).map(|v| fmt!("UV{}{}", space, v))),
+        (&mut state.air_quality, known(storage::air_quality()).map(|v| fmt!("AQ{}{}", space, v))),
+        (&mut state.heart_rate, heart_rate.map(|v| fmt!("{}", v))),
+    ];
+
+    let mut total_w = 0;
+    let mut count = 0;
+    for (text, content) in &mut readings {
+        text.shown = content.is_some();
+        text.layer.set_hidden(!text.shown);
+        if let Some(content) = content.take() {
+            let content = CString::new(content).unwrap_or_default();
+            let size = measure(&content, CITY_FONT, 60, 30, Align::Left);
+            text.layer.set_text(content);
+            // Taller than measured, which would clip the tail of the "Q".
+            text.frame.size = GSize::new(size.w, size.h + 4);
+            total_w += ICON_W + size.w;
+            count += 1;
+        }
+    }
+
+    let spare = state.frame_sun_event.origin.x - READINGS_LEFT - total_w;
+    let gap = (spare / count.max(1)).min(READING_GAP);
+    let mut x = READINGS_LEFT;
+    for (text, _) in readings {
+        if text.shown {
+            let size = text.frame.size;
+            text.set_frame(GRect::new(x + ICON_W, SMALL_TEXT_Y, size.w, size.h));
+            x += ICON_W + size.w + gap;
+        }
+    }
+    state.readings_right = x - gap;
+    gap >= MIN_READING_GAP
 }
 
 fn refresh_sun_event(state: &mut State) {
@@ -202,8 +246,9 @@ fn refresh_city(state: &mut State) {
 }
 
 fn refresh_texts(state: &mut State) {
-    refresh_readings(state);
+    // The readings fill the space the sun event leaves.
     refresh_sun_event(state);
+    refresh_readings(state);
     refresh_city(state);
 }
 

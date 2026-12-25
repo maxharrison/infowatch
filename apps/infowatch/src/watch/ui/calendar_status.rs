@@ -1,6 +1,6 @@
 //! Status row above the calendar: quiet-time and Bluetooth icons, the month
-//! and year, and the battery widget. emery: the date, then the icons, the
-//! forecast city and the battery.
+//! and year, and the battery widget. emery: the weekday if the calendar does
+//! not show it, then the icons, the forecast city and the battery.
 
 use alloc::{boxed::Box, ffi::CString};
 
@@ -31,8 +31,7 @@ const BATTERY_W: i16 = if EMERY { 60 } else { 54 };
 struct State {
     layer: Layer,
     date: CString,
-    /// The calendar row is hidden, so the date has to show the weekday.
-    calendar_hidden: bool,
+    date_content: DateText,
     mute: LazyBitmap,
     bt: LazyBitmap,
     bt_disconnect: LazyBitmap,
@@ -77,7 +76,9 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
                 Overflow::Fill,
                 Align::Left,
             );
-            icon_x += size.w + PADDING;
+            if size.w > 0 {
+                icon_x += size.w + PADDING;
+            }
         } else {
             let rect = GRect::new(0, -MONTH_FONT_OFFSET, bounds.size.w, 25);
             gfx.draw_text(&s.date, DATE_FONT, rect, Overflow::Fill, Align::Center);
@@ -120,16 +121,25 @@ fn on_connection_change(connected: bool) {
     }
 }
 
-/// "Jan 2026" for the current month. emery: "14 May" for today, or
-/// "Thu 14" while the calendar row that shows the weekday is hidden.
-fn date_text(calendar_hidden: bool) -> CString {
+/// What the date in this row says. emery: only what the calendar row below
+/// does not already show.
+#[derive(Clone, Copy)]
+pub enum DateText {
+    /// "Jan 2026", or on emery nothing.
+    Default,
+    /// "Thu", while the calendar shows dates without weekdays.
+    Weekday,
+    /// "Thu 14", while the calendar is hidden.
+    WeekdayAndDay,
+}
+
+fn date_text(content: DateText) -> CString {
     let tm = clock::localtime();
-    let format = if calendar_hidden {
-        CString::new(fmt!("%a {}", tm.tm_mday)).unwrap_or_default()
-    } else if EMERY {
-        CString::new(fmt!("{} %b", tm.tm_mday)).unwrap_or_default()
-    } else {
-        CString::from(c"%b %Y")
+    let format = match content {
+        DateText::Default if EMERY => return CString::default(),
+        DateText::Default => CString::from(c"%b %Y"),
+        DateText::Weekday => CString::from(c"%a"),
+        DateText::WeekdayAndDay => CString::new(fmt!("%a {}", tm.tm_mday)).unwrap_or_default(),
     };
     let mut buffer = [0u8; 24];
     // SAFETY: the buffer and format are valid and the length bounds writes.
@@ -146,8 +156,8 @@ pub fn create(frame: GRect) -> Layer {
     layer.add_child(&mut battery_layer);
     STATE.set(State {
         layer: layer.clone(),
-        date: date_text(false),
-        calendar_hidden: false,
+        date: date_text(DateText::Default),
+        date_content: DateText::Default,
         mute: LazyBitmap::new(Resource::Mute, GCOLOR_WHITE),
         bt: LazyBitmap::new(Resource::BtConnect, if_color(GCOLOR_PICTON_BLUE, GCOLOR_WHITE)),
         bt_disconnect: LazyBitmap::new(Resource::BtDisconnect, if_color(GCOLOR_RED, GCOLOR_WHITE)),
@@ -160,14 +170,14 @@ pub fn create(frame: GRect) -> Layer {
 /// Update the date text and redraw.
 pub fn refresh() {
     STATE.with(|s| {
-        s.date = date_text(s.calendar_hidden);
+        s.date = date_text(s.date_content);
         s.layer.mark_dirty();
     });
 }
 
-/// Switch the date format to suit whether the calendar row is shown.
-pub fn set_calendar_hidden(hidden: bool) {
-    STATE.with(|s| s.calendar_hidden = hidden);
+/// Switch the date to suit what the calendar row shows.
+pub fn set_date_content(content: DateText) {
+    STATE.with(|s| s.date_content = content);
     refresh();
 }
 

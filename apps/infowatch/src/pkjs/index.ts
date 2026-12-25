@@ -1,4 +1,5 @@
 import WundergroundProvider = require('./weather/wunderground');
+import PebbleProvider = require('./weather/pebble');
 import OpenWeatherMapProvider = require('./weather/openweathermap');
 import WeatherProvider = require('./weather/provider');
 import clayConfig = require('./clay/config');
@@ -6,6 +7,7 @@ import customClay = require('./clay/inject');
 import storageKeys = require('./storage-keys');
 import pebbleColors = require('./pebble-colors');
 import secondCity = require('./second-city');
+import calendar = require('./calendar');
 
 // Plain-JS modules: the vendored Clay build and the fixture module that
 // scripts/prepare-fixture.js regenerates for local fixture builds.
@@ -38,6 +40,7 @@ const KEY_LAST_FETCH_ATTEMPT = storageKeys.LAST_FETCH_ATTEMPT_KEY;
 const KEY_GEOCODE_CACHE = storageKeys.GEOCODE_CACHE_KEY;
 const KEY_GEOCODE_BACKOFF = storageKeys.GEOCODE_BACKOFF_KEY;
 const KEY_SECOND_CITY_OFFSET = storageKeys.SECOND_CITY_OFFSET_KEY;
+const KEY_PEBBLE_WEATHER = storageKeys.PEBBLE_WEATHER_KEY;
 const DEFAULT_COLOR_WHITE = pebbleColors.GColorWhite;
 const DEFAULT_COLOR_SUNDAY = pebbleColors.GColorRed;
 const DEFAULT_COLOR_SATURDAY = pebbleColors.GColorOrange;
@@ -132,6 +135,7 @@ Pebble.addEventListener('ready', function() {
         app.pendingStartupFetch = false;
         fetch(provider, true);
     }
+    calendar.watchCalendar();
     startTick();
 });
 
@@ -183,8 +187,8 @@ function resetFetchAttemptCounter(): void {
 }
 
 /**
- * Check every minute whether the weather needs refreshing, or the second
- * city's clocks have changed.
+ * Check every minute whether the weather needs refreshing, the second city's
+ * clocks have changed, or the next event has started.
  */
 function startTick(): void {
     console.log('Tick from PKJS!');
@@ -195,6 +199,7 @@ function startTick(): void {
         && localStorage.getItem(KEY_SECOND_CITY_OFFSET) !== String(secondCity.currentOffset(app.settings))) {
         sendClaySettings(app.settings);
     }
+    calendar.sendNextEvent();
     setTimeout(startTick, 60 * 1000); // 60 * 1000 milsec = 1 minute
 }
 
@@ -249,7 +254,8 @@ function sendClaySettings(settings: ClaySettings, onSuccess?: () => void, onFail
 function refreshProvider(settings: ClaySettings): WeatherProvider {
     const oldLocation = app.provider ? app.provider.location : null;
     const provider = createProvider(settings);
-    provider.location = settings.location === '' ? null : settings.location;
+    // The Pebble app has its own weather locations.
+    provider.location = settings.location === '' || settings.provider === 'pebble' ? null : settings.location;
     app.provider = provider;
 
     // Clear geocode cache when location changes so a fresh lookup always happens
@@ -269,6 +275,9 @@ function refreshProvider(settings: ClaySettings): WeatherProvider {
 function createProvider(settings: ClaySettings): WeatherProvider {
     let provider: WeatherProvider;
     switch (settings.provider) {
+        case 'pebble':
+            provider = new PebbleProvider();
+            break;
         case 'openweathermap':
             provider = new OpenWeatherMapProvider(settings.owmApiKey);
             break;
@@ -295,6 +304,7 @@ function clayTryDefaults(): void {
     let persistClay: { [key: string]: unknown };
     if (persistClayString === null) {
         console.log('No clay settings found, setting defaults');
+        localStorage.setItem(KEY_PEBBLE_WEATHER, 'true');
         localStorage.setItem('clay-settings', JSON.stringify(defaults));
         return;
     }
@@ -313,6 +323,14 @@ function clayTryDefaults(): void {
         && persistClay.secondCityOffset !== defaults.secondCityOffset) {
         persistClay.secondCity = secondCity.CUSTOM;
     }
+    // Weather Underground used to be the default. Move its users to the Pebble
+    // app's weather once, except those who chose a location only it can use.
+    if (localStorage.getItem(KEY_PEBBLE_WEATHER) === null) {
+        localStorage.setItem(KEY_PEBBLE_WEATHER, 'true');
+        if (persistClay.provider === 'wunderground' && !persistClay.location) {
+            persistClay.provider = 'pebble';
+        }
+    }
     for (const prop in defaults) {
         if (hasOwn(defaults, prop) && !hasOwn(persistClay, prop)) {
             persistClay[prop] = defaults[prop];
@@ -328,7 +346,7 @@ function clayTryDefaults(): void {
  */
 function getDefaultClaySettings(): ClaySettings {
     return {
-        provider: 'wunderground',
+        provider: 'pebble',
         owmApiKey: '',
         fetch: false,
         location: '',
@@ -544,6 +562,7 @@ function sendFixtureWeather(fixture: Fixture): void {
     console.log('[fixture] Sending weather fixture: ' + (fixture.name || '(unknown)'));
     Pebble.sendAppMessage(payload, function() {
         console.log('[fixture] Weather fixture sent successfully');
+        Pebble.sendAppMessage(calendar.eventPayload(fixture.event));
     }, function(e) {
         console.log('[fixture] Weather fixture failed: ' + JSON.stringify(e));
     });
@@ -585,6 +604,7 @@ function fetch(provider: WeatherProvider, force: boolean): void {
             function() {
                 // Success, update recent fetch time
                 app.fetchInProgress = false;
+                fetchStatus.name = provider.name;  // Can change during the fetch
                 localStorage.setItem(KEY_LAST_FETCH_SUCCESS, JSON.stringify(fetchStatus));
                 resetFetchAttemptCounter();
                 console.log('Successfully fetched weather!');

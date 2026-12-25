@@ -19,6 +19,17 @@ const clayConfig = [
                 "defaultValue": "Weather"
             },
             {
+                "type": "select",
+                "label": "Provider",
+                "messageKey": "provider",
+                "defaultValue": "pebble",
+                "options": [
+                    { "label": "Pebble app", "value": "pebble" },
+                    { "label": "Weather Underground", "value": "wunderground" },
+                    { "label": "OpenWeatherMap", "value": "openweathermap" }
+                ]
+            },
+            {
                 "type": "input",
                 "label": "Location",
                 "messageKey": "location",
@@ -28,20 +39,10 @@ const clayConfig = [
                 }
             },
             {
-                "type": "select",
-                "label": "Provider",
-                "messageKey": "provider",
-                "defaultValue": "wunderground",
-                "options": [
-                    { "label": "Weather Underground", "value": "wunderground" },
-                    { "label": "OpenWeatherMap", "value": "openweathermap" }
-                ]
-            },
-            {
                 "type": "input",
                 "label": "API key",
                 "messageKey": "owmApiKey",
-                "description": "<a href='https://openweathermap.org/'>Get an OpenWeatherMap key</a>"
+                "description": "Get a key at openweathermap.org."
             },
             {
                 "type": "toggle",
@@ -174,7 +175,7 @@ const clayConfig = [
     },
     {
         "type": "text",
-        "defaultValue": "v" + meta.version + " · <a href=\"https://github.com/maxharrison/pebble\">GitHub</a>"
+        "defaultValue": "v" + meta.version + " · github.com/maxharrison/pebble"
     }
 ];
 

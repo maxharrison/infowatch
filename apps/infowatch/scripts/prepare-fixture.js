@@ -99,6 +99,23 @@ function normalizeWeather(fixture) {
   }
 }
 
+/**
+ * Normalize the fixture's calendar event, a local time today, into the
+ * runtime shape.
+ *
+ * @param {Object} fixture Parsed fixture.
+ */
+function normalizeEvent(fixture) {
+  const { event, watch } = fixture;
+  if (!event) {
+    return;
+  }
+
+  assertIntInRange('event.hour', event.hour, 0, 23);
+  assertIntInRange('event.minute', event.minute, 0, 59);
+  fixture.event = { name: event.name, start: dateFromWatchNow(watch.now, event) };
+}
+
 if (fixtureName === '') {
   writeFixtureModule(null);
   process.exit(0);
@@ -116,4 +133,5 @@ if (!fs.existsSync(fixturePath)) {
 const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
 fixture.name = fixtureName;
 normalizeWeather(fixture);
+normalizeEvent(fixture);
 writeFixtureModule(fixture);

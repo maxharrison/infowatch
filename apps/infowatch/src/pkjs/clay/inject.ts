@@ -66,28 +66,6 @@ const customClay = function (this: ClayConfigApi, minified: { $: ClayItem }) {
         var initOwmApiKey = clayOwmApiKey.get();
         var initLocation = clayLocation.get();
 
-        // Configure default provide section layout
-        if (initProvider !== 'openweathermap') {
-            clayOwmApiKey.hide();
-        }
-
-        // Configure logic for updating the provider section layout
-        clayProvider.on('change', function(this: ClayItem) {
-            if (this.get() === 'openweathermap') {
-                clayOwmApiKey.show();
-            }
-            else {
-                clayOwmApiKey.hide();
-            }
-            console.log('Provider set to ' + this.get());
-        });
-
-        // Show only the second city options that apply
-        var claySecondCityEnabled = clayConfig.getItemByMessageKey('secondCityEnabled');
-        var claySecondCity = clayConfig.getItemByMessageKey('secondCity');
-        var clayOffset = clayConfig.getItemByMessageKey('secondCityOffset');
-        var clayLabel = clayConfig.getItemByMessageKey('secondCityLabel');
-
         function setVisible(item: ClayItem, visible: boolean) {
             if (visible) {
                 item.show();
@@ -96,6 +74,21 @@ const customClay = function (this: ClayConfigApi, minified: { $: ClayItem }) {
                 item.hide();
             }
         }
+
+        // Show only the options the chosen provider uses
+        function layoutProvider() {
+            setVisible(clayLocation, clayProvider.get() !== 'pebble');
+            setVisible(clayOwmApiKey, clayProvider.get() === 'openweathermap');
+        }
+
+        layoutProvider();
+        clayProvider.on('change', layoutProvider);
+
+        // Show only the second city options that apply
+        var claySecondCityEnabled = clayConfig.getItemByMessageKey('secondCityEnabled');
+        var claySecondCity = clayConfig.getItemByMessageKey('secondCity');
+        var clayOffset = clayConfig.getItemByMessageKey('secondCityOffset');
+        var clayLabel = clayConfig.getItemByMessageKey('secondCityLabel');
 
         function layoutSecondCity() {
             var enabled = Boolean(claySecondCityEnabled.get());

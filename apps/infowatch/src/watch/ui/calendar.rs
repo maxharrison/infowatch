@@ -34,7 +34,13 @@ const SECONDS_PER_DAY: sys::time_t = 24 * 60 * 60;
 const FONT: Font = if EMERY { Font::Gothic24 } else { Font::Gothic18 };
 const FONT_BOLD: Font = if EMERY { Font::Gothic24Bold } else { Font::Gothic18Bold };
 
-static LAYER: Global<Layer> = Global::new();
+struct State {
+    layer: Layer,
+    /// emery: whether the weekday letters are shown above the dates.
+    letters: bool,
+}
+
+static STATE: Global<State> = Global::new();
 
 /// Cell `i`, derived from column/row boundaries so the seven columns tile the
 /// full width and the last one always reaches the right edge.
@@ -48,13 +54,14 @@ fn cell_rect(bounds: GRect, i: i16) -> GRect {
     GRect::new(x0, y0, x1 - x0, y1 - y0)
 }
 
-fn text_rect(cell: GRect, text: &CString, font: Font) -> GRect {
+/// `letters_h` is the height the weekday letters take from the top of the cell.
+fn text_rect(cell: GRect, letters_h: i16, text: &CString, font: Font) -> GRect {
     if EMERY {
         // emery: centre on the measured glyph height. Two-digit dates starting
         // with "1" are nudged left so they look centred.
         let size =
             gfx::text_size(text, font, GRect::new(0, 0, cell.size.w, cell.size.h), Overflow::Fill, Align::Center);
-        let top = cell.origin.y + EMERY_WEEKDAY_H + (cell.size.h - EMERY_WEEKDAY_H - size.h) / 2 - EMERY_TEXT_SHIFT_Y;
+        let top = cell.origin.y + letters_h + (cell.size.h - letters_h - size.h) / 2 - EMERY_TEXT_SHIFT_Y;
         let bytes = text.as_bytes();
         let shift = if bytes.len() > 1 && bytes[0] == b'1' { EMERY_TEXT_SHIFT_X } else { 0 };
         GRect::new(cell.origin.x - shift, top, cell.size.w, size.h)
@@ -96,6 +103,8 @@ fn today_color() -> GColor {
 unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
     let Some(mut gfx) = (unsafe { Gfx::from_raw(ctx) }) else { return };
     let bounds = gfx::layer_bounds(layer);
+    let letters = EMERY && STATE.with(|s| s.letters).unwrap_or(true);
+    let letters_h = if letters { EMERY_WEEKDAY_H } else { 0 };
     let i_today = config::n_today() as i16;
     let today_color = today_color();
 
@@ -110,9 +119,9 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
         let text = CString::new(fmt!("{}", tm.tm_mday)).unwrap_or_default();
         gfx.set_text_color(color);
         let cell = cell_rect(bounds, i);
-        gfx.draw_text(&text, font, text_rect(cell, &text, font), Overflow::Fill, Align::Center);
+        gfx.draw_text(&text, font, text_rect(cell, letters_h, &text, font), Overflow::Fill, Align::Center);
 
-        if EMERY {
+        if letters {
             gfx.draw_text(
                 WEEKDAYS[(i % DAYS_PER_WEEK) as usize],
                 Font::Gothic14,
@@ -126,7 +135,7 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
 
 pub fn create(frame: GRect) -> Layer {
     let layer = gfx::custom_layer(frame, update);
-    LAYER.set(layer.clone());
+    STATE.set(State { layer: layer.clone(), letters: true });
     refresh();
     crate::mem_log!("after_calendar_layer_create");
     layer
@@ -134,9 +143,15 @@ pub fn create(frame: GRect) -> Layer {
 
 /// Redraw (today's highlight moves at midnight).
 pub fn refresh() {
-    LAYER.with(|layer| layer.mark_dirty());
+    STATE.with(|s| s.layer.mark_dirty());
+}
+
+/// emery: show or hide the weekday letters.
+pub fn set_letters(letters: bool) {
+    STATE.with(|s| s.letters = letters);
+    refresh();
 }
 
 pub fn destroy() {
-    LAYER.take();
+    STATE.take();
 }
