@@ -6,7 +6,7 @@ Locally, run commands inside `nix develop` (see `flake.nix`). It provides pebble
 
 If you need runtime logs, `scripts/install-emulator.sh --logs` runs it in an emulator and prints logs to the terminal. The process stays alive until the emulator is closed.
 
-### Building in Claude Code on the web / remote sessions
+### Building in web / remote sessions
 
 The web/remote environment now has **full internet access** and is provisioned with the ARM toolchain at startup, so **you can build locally.** `mise` itself is **not** installed (and `mise.run` is still proxy-blocked) — you don't need it. Use the `pebble` CLI / `scripts/*.sh` directly.
 
@@ -20,7 +20,7 @@ Expected environment (provisioned before the session starts):
 
 To build: run `scripts/build.sh` (activates the pinned SDK, prepares the fixture, typechecks and compiles the TypeScript, runs `pebble build`). `pebble build` runs `cargo build` for the watch app, links it, and writes `build/infowatch.pbw`. If `pebble` or `cargo` isn't on `PATH`, add `export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"`.
 
-If the toolchain is somehow missing (e.g. the startup provisioning didn't run), the install commands above are the recovery path; a **SessionStart hook** running them is a reasonable local loop. There is currently **no GitHub Actions CI** (only `.github/dependabot.yml`), so nothing compiles on push — verify builds locally before pushing.
+If the toolchain is somehow missing (e.g. the startup provisioning didn't run), the install commands above are the recovery path; a **SessionStart hook** running them is a reasonable local loop. A push to `main` builds and publishes to the Pebble appstore (`.github/workflows/publish.yml`), and nothing compiles on other branches, so verify builds locally before merging.
 
 ## Project layout
 
