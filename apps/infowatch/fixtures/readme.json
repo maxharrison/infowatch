@@ -19,8 +19,8 @@
     "colorSaturday": "GColorOrange",
     "colorSunday": "GColorRed",
     "secondCityEnabled": true,
-    "secondCityLabel": "BKK",
-    "secondCityOffset": "420"
+    "secondCity": "Asia/Bangkok",
+    "secondCityLabel": "BKK"
   },
   "weather": {
     "city": "Chicago",

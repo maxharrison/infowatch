@@ -1,5 +1,10 @@
+import secondCity = require('../second-city');
+
 const meta: { version: string } = require('../../../package.json');
-const versionLabel = 'v' + meta.version;
+
+const cityOptions = secondCity.CITIES.map(function(city) {
+    return { "label": city.name, "value": city.zone };
+}).concat([{ "label": "Other (UTC offset)", "value": secondCity.CUSTOM }]);
 
 const clayConfig = [
     {
@@ -7,19 +12,51 @@ const clayConfig = [
         "defaultValue": "InfoWatch"
     },
     {
-        "type": "text",
-        "defaultValue": "Contribute on <a href=\"https://github.com/maxharrison/pebble\">GitHub!</a>"
+        "type": "section",
+        "items": [
+            {
+                "type": "heading",
+                "defaultValue": "Weather"
+            },
+            {
+                "type": "input",
+                "label": "Location",
+                "messageKey": "location",
+                "description": "Leave blank to use GPS.",
+                "attributes": {
+                    "placeholder": "City or address"
+                }
+            },
+            {
+                "type": "select",
+                "label": "Provider",
+                "messageKey": "provider",
+                "defaultValue": "wunderground",
+                "options": [
+                    { "label": "Weather Underground", "value": "wunderground" },
+                    { "label": "OpenWeatherMap", "value": "openweathermap" }
+                ]
+            },
+            {
+                "type": "input",
+                "label": "API key",
+                "messageKey": "owmApiKey",
+                "description": "<a href='https://openweathermap.org/'>Get an OpenWeatherMap key</a>"
+            },
+            {
+                "type": "toggle",
+                "label": "Refresh when I save",
+                "messageKey": "fetch",
+                "description": "Last update: <span id='lastFetchSpan'>never</span><span id='lastAttemptBlock'></span>"
+            }
+        ]
     },
     {
         "type": "section",
         "items": [
             {
                 "type": "heading",
-                "defaultValue": "Second city time"
-            },
-            {
-                "type": "text",
-                "defaultValue": "Show a second city's time in a small line below the main clock. The offset is a fixed UTC offset (it does not adjust for daylight saving time)."
+                "defaultValue": "Second city"
             },
             {
                 "type": "toggle",
@@ -28,21 +65,18 @@ const clayConfig = [
                 "defaultValue": true
             },
             {
-                "type": "input",
-                "label": "City label",
-                "messageKey": "secondCityLabel",
-                "defaultValue": "BKK",
-                "description": "A short label shown before the time, e.g. \"BKK\". Leave blank to show just the time.",
-                "attributes": {
-                    "placeholder": "e.g. BKK",
-                    "maxlength": 7
-                }
+                "type": "select",
+                "label": "City",
+                "messageKey": "secondCity",
+                "defaultValue": "Asia/Bangkok",
+                "options": cityOptions
             },
             {
                 "type": "select",
-                "label": "Timezone (UTC offset)",
+                "label": "UTC offset",
                 "messageKey": "secondCityOffset",
                 "defaultValue": "420",
+                "description": "Does not adjust for daylight saving.",
                 "options": [
                     { "label": "UTC-12:00", "value": "-720" },
                     { "label": "UTC-11:00", "value": "-660" },
@@ -70,7 +104,7 @@ const clayConfig = [
                     { "label": "UTC+05:45", "value": "345" },
                     { "label": "UTC+06:00", "value": "360" },
                     { "label": "UTC+06:30", "value": "390" },
-                    { "label": "UTC+07:00 (Bangkok)", "value": "420" },
+                    { "label": "UTC+07:00", "value": "420" },
                     { "label": "UTC+08:00", "value": "480" },
                     { "label": "UTC+08:45", "value": "525" },
                     { "label": "UTC+09:00", "value": "540" },
@@ -83,58 +117,14 @@ const clayConfig = [
                     { "label": "UTC+13:00", "value": "780" },
                     { "label": "UTC+14:00", "value": "840" }
                 ]
-            }
-        ]
-    },
-    {
-        "type": "section",
-        "items": [
-            {
-                "type": "heading",
-                "defaultValue": "Weather"
-            },
-            {
-                "type": "toggle",
-                "label": "Day/night shading",
-                "messageKey": "dayNightShading",
-                "defaultValue": true,
-                "description": "Show hatch shading between sunset and sunrise to distinguish day and night on the forecast graph."
-            },
-            {
-                "type": "radiogroup",
-                "label": "Provider",
-                "messageKey": "provider",
-                "defaultValue": "wunderground",
-                "options": [
-                    {
-                        "label": "Weather Underground",
-                        "value": "wunderground"
-                    },
-                    {
-                        "label": "OpenWeatherMap",
-                        "value": "openweathermap"
-                    }
-                ]
             },
             {
                 "type": "input",
-                "label": "OpenWeatherMap API key",
-                "messageKey": "owmApiKey",
-                "description": "<a href='https://openweathermap.org/'>Register an OpenWeatherMap account</a> and paste your API key here"
-            },
-            {
-                "type": "toggle",
-                "label": "Force weather fetch",
-                "messageKey": "fetch",
-                "description": "Last successful fetch:<br><span id='lastFetchSpan'>Never :(</span><span id='lastAttemptBlock'></span>"
-            },
-            {
-                "type": "input",
-                "label": "Location override",
-                "messageKey": "location",
-                "description": "Example: \"Manhattan\" or \"123 Oak St Plainsville KY\".<br><a href=\"https://locationiq.com/demo\">Click here</a> to test out your location query.<br>To use GPS, leave this blank and ensure GPS is enabled on your device.",
+                "label": "Label",
+                "messageKey": "secondCityLabel",
+                "defaultValue": "BKK",
                 "attributes": {
-                    "placeholder": "Using GPS",
+                    "maxlength": 7
                 }
             }
         ]
@@ -144,53 +134,47 @@ const clayConfig = [
         "items": [
             {
                 "type": "heading",
-                "defaultValue": "Misc"
+                "defaultValue": "Watchface"
             },
             {
                 "type": "toggle",
-                "label": "Show quiet time icon",
-                "messageKey": "showQt",
+                "label": "Shade the night on the graph",
+                "messageKey": "dayNightShading",
                 "defaultValue": true
             },
             {
+                "type": "select",
+                "label": "Bluetooth icon",
+                "messageKey": "btIcons",
+                "defaultValue": "both",
+                "options": [
+                    { "label": "Always", "value": "both" },
+                    { "label": "Only when connected", "value": "connected" },
+                    { "label": "Only when disconnected", "value": "disconnected" },
+                    { "label": "Never", "value": "none" }
+                ]
+            },
+            {
                 "type": "toggle",
-                "label": "Vibrate on bluetooth disconnect",
+                "label": "Vibrate when Bluetooth disconnects",
                 "messageKey": "vibe",
                 "defaultValue": false
             },
             {
-                "type": "select",
-                "defaultValue": "both",
-                "messageKey": "btIcons",
-                "label": "Show icon for bluetooth",
-                "options": [
-                    {
-                        "label": "Disconnected",
-                        "value": "disconnected"
-                    },
-                    {
-                        "label": "Connected",
-                        "value": "connected"
-                    },
-                    {
-                        "label": "Both",
-                        "value": "both"
-                    },
-                    {
-                        "label": "None",
-                        "value": "none"
-                    }
-                ]
-            },
+                "type": "toggle",
+                "label": "Show Quiet Time icon",
+                "messageKey": "showQt",
+                "defaultValue": true
+            }
         ]
     },
     {
         "type": "submit",
-        "defaultValue": "Save Settings"
+        "defaultValue": "Save"
     },
     {
         "type": "text",
-        "defaultValue": versionLabel
+        "defaultValue": "v" + meta.version + " · <a href=\"https://github.com/maxharrison/pebble\">GitHub</a>"
     }
 ];
 

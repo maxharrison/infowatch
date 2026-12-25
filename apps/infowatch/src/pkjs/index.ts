@@ -5,6 +5,7 @@ import clayConfig = require('./clay/config');
 import customClay = require('./clay/inject');
 import storageKeys = require('./storage-keys');
 import pebbleColors = require('./pebble-colors');
+import secondCity = require('./second-city');
 
 // Plain-JS modules: the vendored Clay build and the fixture module that
 // scripts/prepare-fixture.js regenerates for local fixture builds.
@@ -36,6 +37,7 @@ const KEY_LAST_FETCH_SUCCESS = storageKeys.LAST_FETCH_SUCCESS_KEY;
 const KEY_LAST_FETCH_ATTEMPT = storageKeys.LAST_FETCH_ATTEMPT_KEY;
 const KEY_GEOCODE_CACHE = storageKeys.GEOCODE_CACHE_KEY;
 const KEY_GEOCODE_BACKOFF = storageKeys.GEOCODE_BACKOFF_KEY;
+const KEY_SECOND_CITY_OFFSET = storageKeys.SECOND_CITY_OFFSET_KEY;
 const DEFAULT_COLOR_WHITE = pebbleColors.GColorWhite;
 const DEFAULT_COLOR_SUNDAY = pebbleColors.GColorRed;
 const DEFAULT_COLOR_SATURDAY = pebbleColors.GColorOrange;
@@ -79,6 +81,10 @@ Pebble.addEventListener('showConfiguration', function() {
     // Set the userData here rather than in the Clay() constructor so it's actually up to date
     clay.meta.userData.lastFetchSuccess = localStorage.getItem(KEY_LAST_FETCH_SUCCESS);
     clay.meta.userData.lastFetchAttempt = localStorage.getItem(KEY_LAST_FETCH_ATTEMPT);
+    clay.meta.userData.cityLabels = secondCity.CITIES.reduce(function(labels: { [zone: string]: string }, city) {
+        labels[city.zone] = city.label;
+        return labels;
+    }, {});
     Pebble.openURL(clay.generateUrl());
     console.log('Showing clay: ' + JSON.stringify(getClaySettings()));
 });
@@ -177,12 +183,17 @@ function resetFetchAttemptCounter(): void {
 }
 
 /**
- * Check every minute whether the weather needs refreshing.
+ * Check every minute whether the weather needs refreshing, or the second
+ * city's clocks have changed.
  */
 function startTick(): void {
     console.log('Tick from PKJS!');
     if (app.provider) {
         tryFetch(app.provider);
+    }
+    if (app.settings && isWatchConnected()
+        && localStorage.getItem(KEY_SECOND_CITY_OFFSET) !== String(secondCity.currentOffset(app.settings))) {
+        sendClaySettings(app.settings);
     }
     setTimeout(startTick, 60 * 1000); // 60 * 1000 milsec = 1 minute
 }
@@ -195,6 +206,7 @@ function startTick(): void {
  * @param onFailure Called when the message is rejected.
  */
 function sendClaySettings(settings: ClaySettings, onSuccess?: () => void, onFailure?: (e: unknown) => void): void {
+    const offset = secondCity.currentOffset(settings);
     const payload: AppMessagePayload = {
         CLAY_TIME_LEAD_ZERO: settings.timeLeadingZero,
         CLAY_COLOR_TODAY: hasOwn(settings, 'colorToday') ? settings.colorToday : DEFAULT_COLOR_WHITE,
@@ -210,11 +222,12 @@ function sendClaySettings(settings: ClaySettings, onSuccess?: () => void, onFail
         CLAY_COLOR_TIME: hasOwn(settings, 'colorTime') ? settings.colorTime : DEFAULT_COLOR_WHITE,
         CLAY_DAY_NIGHT_SHADING: hasOwn(settings, 'dayNightShading') ? settings.dayNightShading : true,
         CLAY_SECOND_CITY_ENABLED: Boolean(settings.secondCityEnabled),
-        CLAY_SECOND_CITY_OFFSET: parseInt(settings.secondCityOffset, 10) || 0,
+        CLAY_SECOND_CITY_OFFSET: offset,
         CLAY_SECOND_CITY_LABEL: settings.secondCityLabel || ''
     };
     Pebble.sendAppMessage(payload, function() {
         console.log('Message sent successfully: ' + JSON.stringify(payload));
+        localStorage.setItem(KEY_SECOND_CITY_OFFSET, String(offset));
         if (typeof onSuccess === 'function') {
             onSuccess();
         }
@@ -295,6 +308,11 @@ function clayTryDefaults(): void {
         return;
     }
 
+    // Settings saved before the city list existed only have an offset.
+    if (!hasOwn(persistClay, 'secondCity') && hasOwn(persistClay, 'secondCityOffset')
+        && persistClay.secondCityOffset !== defaults.secondCityOffset) {
+        persistClay.secondCity = secondCity.CUSTOM;
+    }
     for (const prop in defaults) {
         if (hasOwn(defaults, prop) && !hasOwn(persistClay, prop)) {
             persistClay[prop] = defaults[prop];
@@ -327,6 +345,7 @@ function getDefaultClaySettings(): ClaySettings {
         vibe: false,
         btIcons: 'both',
         secondCityEnabled: true,
+        secondCity: 'Asia/Bangkok',
         secondCityLabel: 'BKK',
         secondCityOffset: '420'
     };
