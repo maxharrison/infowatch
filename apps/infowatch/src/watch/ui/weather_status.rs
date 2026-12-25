@@ -1,12 +1,13 @@
 //! Weather status row: UV index, air quality index, city name and the next
 //! sunrise/sunset time with an up/down arrow. (The current temperature is
-//! drawn in the forecast graph's label strip, between the hi and lo.)
+//! drawn in the forecast graph.) emery: each reading has a coloured dot, and
+//! the city is in the status row instead.
 
 use alloc::ffi::CString;
 
 use pebble_sdk::{
     GPoint, GRect, Layer, TextAlignment, TextLayer,
-    color::{GCOLOR_CLEAR, GCOLOR_WHITE},
+    color::{GCOLOR_CHROME_YELLOW, GCOLOR_CLEAR, GCOLOR_ORANGE, GCOLOR_PICTON_BLUE, GCOLOR_WHITE},
     fmt, sys,
 };
 
@@ -32,6 +33,12 @@ const ARROW_H: i16 = if EMERY { 10 } else { 8 };
 const ARROW_HEAD_H: i16 = if EMERY { 4 } else { 3 };
 const ARROW_HEAD_W: i16 = if EMERY { 3 } else { 2 };
 const ARROW_W: i16 = if EMERY { 8 } else { 6 };
+
+// emery: dots before the readings.
+const DOT_R: i16 = 4;
+const DOT_GAP: i16 = 4;
+const DOT_Y: i16 = 6;
+const READING_GAP: i16 = 10;
 
 /// Downward arrow centred on the origin; rotated 180° to point up.
 const ARROW_POINTS: [GPoint; 6] = [
@@ -88,10 +95,22 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
     let bounds = gfx::layer_bounds(layer);
     let w = bounds.size.w;
     let angle = if storage::sun_event_start_type() == 0 { (sys::TRIG_MAX_ANGLE / 2) as i32 } else { 0 };
-    // emery: lower, to centre the arrow in the taller row.
-    let offset = if EMERY { GPoint::new(w - 4, bounds.size.h - ARROW_H / 2 - 4) } else { GPoint::new(w - 4, 6) };
+    let offset = GPoint::new(w - 4, if EMERY { 5 } else { 6 });
     let mut points = ARROW_POINTS;
-    gfx.draw_and_fill_shape(&mut points, angle, offset, GCOLOR_WHITE);
+    gfx.draw_and_fill_shape(&mut points, angle, offset, if EMERY { GCOLOR_CHROME_YELLOW } else { GCOLOR_WHITE });
+    if EMERY {
+        STATE.with(|s| {
+            for (text, value, color) in [
+                (&s.uv, storage::uv_index(), GCOLOR_ORANGE),
+                (&s.air_quality, storage::air_quality(), GCOLOR_PICTON_BLUE),
+            ] {
+                if value >= 0 {
+                    gfx.set_fill_color(color);
+                    gfx.fill_circle(GPoint::new(text.frame.origin.x - DOT_GAP - DOT_R, DOT_Y), DOT_R as u16);
+                }
+            }
+        });
+    }
     crate::mem_log!("weather_status_update:exit");
 }
 
@@ -117,7 +136,9 @@ pub fn create(frame: GRect) -> Layer {
         frame_sun_event: GRect::new(0, 0, 0, 0),
     };
     refresh_texts(&mut state);
-    layer.add_child(&mut state.city.layer);
+    if !EMERY {
+        layer.add_child(&mut state.city.layer);
+    }
     layer.add_child(&mut state.uv.layer);
     layer.add_child(&mut state.air_quality.layer);
     layer.add_child(&mut state.sun_event.layer);
@@ -138,11 +159,17 @@ fn place_reading(text: &mut Text, label: &str, value: i32, left: i16) -> i16 {
     if !show {
         return left;
     }
-    let content = CString::new(fmt!("{}{}", label, value)).unwrap_or_default();
+    let content = CString::new(fmt!("{}{}{}", label, if EMERY { " " } else { "" }, value)).unwrap_or_default();
     let size = measure(&content, CITY_FONT, 60, 30, Align::Left);
     text.layer.set_text(content);
-    text.set_frame(GRect::new(left + MARGIN, SMALL_TEXT_Y, size.w, size.h));
-    left + MARGIN + size.w
+    let x = match (EMERY, left) {
+        (true, 0) => MARGIN * 2 + DOT_R * 2 + DOT_GAP,
+        (true, _) => left + READING_GAP + DOT_R * 2 + DOT_GAP,
+        (false, _) => left + MARGIN,
+    };
+    // Taller than measured, which would clip the tail of the "Q".
+    text.set_frame(GRect::new(x, SMALL_TEXT_Y, size.w, size.h + 4));
+    x + size.w
 }
 
 /// UV and air quality readings, left to right from the row's left edge.

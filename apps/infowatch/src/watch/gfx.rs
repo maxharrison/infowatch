@@ -67,6 +67,7 @@ impl Font {
 pub enum Overflow {
     WordWrap,
     Fill,
+    Ellipsis,
 }
 
 impl Overflow {
@@ -74,6 +75,7 @@ impl Overflow {
         match self {
             Self::WordWrap => sys::GTextOverflowMode_GTextOverflowModeWordWrap,
             Self::Fill => sys::GTextOverflowMode_GTextOverflowModeFill,
+            Self::Ellipsis => sys::GTextOverflowMode_GTextOverflowModeTrailingEllipsis,
         }
     }
 }
@@ -165,6 +167,10 @@ impl Gfx {
     /// Fill a rectangle with all four corners rounded.
     pub fn fill_round_rect(&mut self, rect: GRect, radius: u16) {
         unsafe { sys::graphics_fill_rect(self.ptr(), rect, radius, sys::GCornerMask_GCornersAll) }
+    }
+
+    pub fn fill_circle(&mut self, center: GPoint, radius: u16) {
+        unsafe { sys::graphics_fill_circle(self.ptr(), center, radius) }
     }
 
     pub fn draw_rect(&mut self, rect: GRect) {

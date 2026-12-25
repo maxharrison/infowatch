@@ -1,7 +1,8 @@
 //! 24-hour forecast graph: temperature (red), precipitation probability
 //! (filled blue), humidity (green), optional night shading, hour labels and
 //! the hi/lo temperature labels on the left axis, with the current
-//! temperature (bold) centred vertically between them.
+//! temperature (bold) centred vertically between them. emery: no humidity or
+//! left axis; the temperatures are written on the line instead.
 
 use alloc::ffi::CString;
 
@@ -29,19 +30,27 @@ const TEMP_LABEL_FONT: Font = Font::Gothic18;
 const CURRENT_TEMP_FONT: Font = Font::Gothic18Bold;
 const BOTTOM_AXIS_FONT_OFFSET: i16 = 4; // whitespace at the top of the font
 const BOTTOM_AXIS_H: i16 = 10; // height of the hour-label axis
-const MARGIN_TEMP_H: i16 = 7; // margins above/below the temperature plot
-// emery: extra bottom space for larger hour labels and tick marks.
-const HOUR_LABEL_MIN_SPACING: i32 = if EMERY { 24 } else { 20 };
-const BOTTOM_PAD: i16 = if EMERY { 10 } else { 0 };
-const EMERY_AXIS_LABEL_TOP: i16 = 6;
-const EMERY_AXIS_LABEL_H: i16 = 14;
+// Margins above/below the temperature plot. emery: room for the labels.
+const MARGIN_TEMP_TOP: i16 = if EMERY { 18 } else { 7 };
+const MARGIN_TEMP_BOTTOM: i16 = if EMERY { 10 } else { 7 };
+// emery: extra bottom space for larger hour labels.
+const HOUR_LABEL_MIN_SPACING: i32 = if EMERY { 30 } else { 20 };
+const BOTTOM_PAD: i16 = if EMERY { 6 } else { 0 };
+const EMERY_AXIS_LABEL_H: i16 = 16;
+// emery: temperature labels on the line.
+const LINE_LABEL_FONT: Font = Font::Gothic18Bold;
+const LINE_LABEL_W: i16 = 40;
+const LINE_LABEL_H: i16 = 22;
+/// Offset from the line to the top of a label drawn above it.
+const LINE_LABEL_ABOVE: i16 = -23;
+const NOW_DOT_R: u16 = 4;
 
 const NIGHT_HATCH_SPACING: i16 = if COLOR { 6 } else { 7 };
-const NIGHT_HATCH_COLOR: GColor = if_color(GCOLOR_DARK_GRAY, GCOLOR_WHITE);
+const NIGHT_HATCH_COLOR: GColor = if_color(GCOLOR_COBALT_BLUE, GCOLOR_WHITE);
 const PRECIP_FILL_COLOR: GColor = if_color(GCOLOR_COBALT_BLUE, GCOLOR_LIGHT_GRAY);
 const NIGHT_PRECIP_FILL_COLOR: GColor = if_color(GCOLOR_DUKE_BLUE, GCOLOR_LIGHT_GRAY);
 const NIGHT_HATCH_COLOR_PRECIP: GColor = if_color(GCOLOR_BLUE, GCOLOR_WHITE);
-const NIGHT_BOUNDARY_COLOR: GColor = if_color(GCOLOR_DARK_GRAY, GCOLOR_LIGHT_GRAY);
+const NIGHT_BOUNDARY_COLOR: GColor = if_color(GCOLOR_COBALT_BLUE, GCOLOR_LIGHT_GRAY);
 const NIGHT_BOUNDARY_COLOR_PRECIP: GColor = if_color(GCOLOR_VIVID_CERULEAN, GCOLOR_WHITE);
 const HUMIDITY_LINE_COLOR: GColor = if_color(GCOLOR_MALACHITE, GCOLOR_WHITE);
 const STEP_SECONDS: sys::time_t = 60 * 60;
@@ -282,12 +291,14 @@ fn draw(gfx: &mut Gfx, bounds: GRect, state: &State) {
     let config = config::get();
     let shading = config.day_night_shading;
     let axis_color = match (COLOR, shading) {
+        _ if EMERY => GCOLOR_DARK_GRAY,
         (false, _) => GCOLOR_WHITE,
         (true, true) => GCOLOR_RED,
         (true, false) => GCOLOR_ORANGE,
     };
+    let axis_left_w = if EMERY { 0 } else { state.axis_left_w };
 
-    let graph_bounds = GRect::new(state.axis_left_w, 0, bounds.size.w - state.axis_left_w, bounds.size.h - BOTTOM_PAD);
+    let graph_bounds = GRect::new(axis_left_w, 0, bounds.size.w - axis_left_w, bounds.size.h - BOTTOM_PAD);
     let w = graph_bounds.size.w;
     let h = graph_bounds.size.h;
     let start = storage::forecast_start();
@@ -309,7 +320,7 @@ fn draw(gfx: &mut Gfx, bounds: GRect, state: &State) {
     let lo = *temps.iter().min().unwrap_or(&0) as i32;
     let hi = *temps.iter().max().unwrap_or(&0) as i32;
     let range = hi - lo;
-    let temp_plot_h = (h - MARGIN_TEMP_H * 2 - BOTTOM_AXIS_H) as i32;
+    let temp_plot_h = (h - MARGIN_TEMP_TOP - MARGIN_TEMP_BOTTOM - BOTTOM_AXIS_H) as i32;
 
     let nights = if shading { night_segments(graph.start, graph.end) } else { NightSegments::default() };
     if shading {
@@ -317,8 +328,9 @@ fn draw(gfx: &mut Gfx, bounds: GRect, state: &State) {
         draw_night_boundaries(gfx, &graph, &nights);
     }
 
-    gfx.set_text_color(GCOLOR_WHITE);
+    gfx.set_text_color(if EMERY { GCOLOR_LIGHT_GRAY } else { GCOLOR_WHITE });
     gfx.set_stroke_color(GCOLOR_LIGHT_GRAY);
+    gfx.set_stroke_width(1);
 
     // Entry positions use integer multiply-before-divide on the exact
     // graph_w/span ratio, keeping soft-float out of the binary.
@@ -339,33 +351,26 @@ fn draw(gfx: &mut Gfx, bounds: GRect, state: &State) {
         points_precip[i] = GPoint::new(x, percent_y(precips[i]));
         points_humidity[i] = GPoint::new(x, percent_y(humidities[i]));
         let temp_h = if range > 0 { (temps[i] as i32 - lo) * temp_plot_h / range } else { temp_plot_h / 2 };
-        points_temp[i] = GPoint::new(x, h - temp_h as i16 - MARGIN_TEMP_H - BOTTOM_AXIS_H);
-
-        if EMERY {
-            // emery: major ticks under labels, minor ticks between.
-            let is_label_tick = i as i32 % entries_per_label == 0;
-            gfx.set_stroke_width(1);
-            gfx.set_stroke_color(if is_label_tick { GCOLOR_LIGHT_GRAY } else { GCOLOR_DARK_GRAY });
-            gfx.draw_line(GPoint::new(x, axis_y), GPoint::new(x, axis_y + if is_label_tick { 6 } else { 4 }));
-        }
+        points_temp[i] = GPoint::new(x, h - temp_h as i16 - MARGIN_TEMP_BOTTOM - BOTTOM_AXIS_H);
     }
 
     // Hour labels (and, off emery, a tick midway between labels).
-    let (label_y, label_h) = if EMERY {
-        (axis_y + EMERY_AXIS_LABEL_TOP, EMERY_AXIS_LABEL_H)
-    } else {
-        (axis_y - BOTTOM_AXIS_FONT_OFFSET, BOTTOM_AXIS_H)
-    };
+    let (label_y, label_h) =
+        if EMERY { (axis_y, EMERY_AXIS_LABEL_H) } else { (axis_y - BOTTOM_AXIS_FONT_OFFSET, BOTTOM_AXIS_H) };
     for label_i in (0..num_entries as i32).step_by(entries_per_label as usize) {
         let x = entry_x(label_i);
+        // emery: the first label would run off the left edge if centred.
+        let (label_x, align) = if EMERY && label_i == 0 { (1, Align::Left) } else { (x - 20, Align::Center) };
         gfx.draw_text(
             &hour_label(start_hour + label_i),
             Font::Gothic14,
-            GRect::new(x - 20, label_y, 40, label_h),
+            GRect::new(label_x, label_y, 40, label_h),
             Overflow::WordWrap,
-            Align::Center,
+            align,
         );
-        if !EMERY {
+        if EMERY {
+            gfx.draw_line(GPoint::new(x, axis_y), GPoint::new(x, axis_y + 2));
+        } else {
             let midpoint = label_i + entries_per_label / 2;
             if midpoint > label_i && midpoint < label_i + entries_per_label && midpoint < num_entries as i32 {
                 let tick_x = entry_x(midpoint);
@@ -391,25 +396,32 @@ fn draw(gfx: &mut Gfx, bounds: GRect, state: &State) {
     gfx.set_stroke_color(GCOLOR_PICTON_BLUE);
     gfx.set_stroke_width(1);
     gfx.draw_polyline(precip_line);
-    gfx.set_stroke_color(HUMIDITY_LINE_COLOR);
-    gfx.draw_polyline(&mut points_humidity[..num_entries]);
+    if !EMERY {
+        gfx.set_stroke_color(HUMIDITY_LINE_COLOR);
+        gfx.draw_polyline(&mut points_humidity[..num_entries]);
+    }
     gfx.set_stroke_color(if_color(GCOLOR_RED, GCOLOR_WHITE));
     gfx.set_stroke_width(3); // only odd widths are supported
     gfx.draw_polyline(&mut points_temp[..num_entries]);
 
-    // Axes; the strip left of the graph is painted over to hide plot bleed.
+    // Axes; off emery the strip left of the graph is painted over to hide plot
+    // bleed.
     gfx.set_stroke_color(axis_color);
     gfx.set_stroke_width(1);
     gfx.draw_line(GPoint::new(graph_bounds.origin.x, axis_y), GPoint::new(graph_bounds.origin.x + w, axis_y));
+    if EMERY {
+        draw_line_labels(gfx, state, temps, &points_temp[..num_entries], w, axis_y);
+        return;
+    }
     gfx.set_fill_color(GCOLOR_BLACK);
-    gfx.fill_rect(GRect::new(0, 0, state.axis_left_w, axis_y));
+    gfx.fill_rect(GRect::new(0, 0, axis_left_w, axis_y));
     gfx.draw_line(GPoint::new(graph_bounds.origin.x, 0), GPoint::new(graph_bounds.origin.x, axis_y));
 
-    // Hi/lo labels. emery: anchored to the top/bottom of the strip.
+    // Hi/lo labels.
     gfx.set_text_color(GCOLOR_WHITE);
     let hi_size = temp_label_size(&state.hi);
     let lo_size = temp_label_size(&state.lo);
-    let (hi_y, lo_y) = if EMERY { (0, axis_y - lo_size.h - 2) } else { (-3, 22) };
+    let (hi_y, lo_y) = (-3, 22);
     gfx.draw_text(
         &state.hi,
         TEMP_LABEL_FONT,
@@ -437,11 +449,49 @@ fn draw(gfx: &mut Gfx, bounds: GRect, state: &State) {
     );
 }
 
+/// emery: a dot and the current temperature at the start of the line, and the
+/// hi and lo above their points.
+fn draw_line_labels(gfx: &mut Gfx, state: &State, temps: &[i16], points: &[GPoint], w: i16, axis_y: i16) {
+    gfx.set_text_color(GCOLOR_WHITE);
+    let now = points[0];
+    gfx.set_fill_color(GCOLOR_WHITE);
+    gfx.fill_circle(GPoint::new(now.x + 3, now.y), NOW_DOT_R);
+
+    // Below the line if it rises and there is room, otherwise above it.
+    let below = temps[2.min(temps.len() - 1)] >= temps[0] && now.y + LINE_LABEL_H <= axis_y + 4;
+    let now_y = if below {
+        now.y
+    } else {
+        // Clear the highest part of the line that passes under the label.
+        let passed = points.iter().take_while(|p| p.x < LINE_LABEL_W);
+        passed.map(|p| p.y).min().unwrap_or(now.y) + LINE_LABEL_ABOVE
+    };
+    let now_rect = GRect::new(5, now_y, LINE_LABEL_W, LINE_LABEL_H);
+    gfx.draw_text(&state.current, LINE_LABEL_FONT, now_rect, Overflow::Fill, Align::Left);
+
+    let hi = (0..temps.len()).max_by_key(|&i| (temps[i], core::cmp::Reverse(i))).unwrap_or(0);
+    let lo = (0..temps.len()).min_by_key(|&i| temps[i]).unwrap_or(0);
+    for (i, text) in [(hi, &state.hi), (lo, &state.lo)] {
+        let x = (points[i].x - LINE_LABEL_W / 2).clamp(0, w - LINE_LABEL_W);
+        // Skip a label that would cover the current temperature.
+        if !below && x < LINE_LABEL_W {
+            continue;
+        }
+        let rect = GRect::new(x, points[i].y + LINE_LABEL_ABOVE, LINE_LABEL_W, LINE_LABEL_H);
+        gfx.draw_text(text, LINE_LABEL_FONT, rect, Overflow::Fill, Align::Center);
+    }
+}
+
+/// A temperature label. emery: with a degree sign.
+fn temp_text(temp_f: i32) -> CString {
+    CString::new(fmt!("{}{}", config::localize_temp(temp_f), if EMERY { "°" } else { "" })).unwrap_or_default()
+}
+
 /// Format the hi/lo labels and size the left strip to fit them.
 fn refresh_labels(state: &mut State) {
-    state.hi = CString::new(fmt!("{}", config::localize_temp(storage::temp_hi()))).unwrap_or_default();
-    state.lo = CString::new(fmt!("{}", config::localize_temp(storage::temp_lo()))).unwrap_or_default();
-    state.current = CString::new(fmt!("{}", config::localize_temp(storage::current_temp()))).unwrap_or_default();
+    state.hi = temp_text(storage::temp_hi());
+    state.lo = temp_text(storage::temp_lo());
+    state.current = temp_text(storage::current_temp());
     let content_w = temp_label_size(&state.hi)
         .w
         .max(temp_label_size(&state.lo).w)

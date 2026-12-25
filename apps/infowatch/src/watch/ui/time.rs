@@ -1,5 +1,5 @@
-//! The main clock, centred in the time row (beside the second-city strip
-//! when that is shown).
+//! The main clock, centred in the time row (as one group with the second
+//! city's time when that is shown).
 
 use pebble_sdk::{
     GRect, Layer, TextAlignment, TextLayer,
@@ -18,6 +18,9 @@ use crate::{
 const MARGIN_TOP: i16 = 14;
 /// emery: extra upward nudge for LECO to keep it optically centred.
 const MARGIN_TOP_LECO: i16 = 2;
+
+/// Gap between the second city and the clock.
+const SECOND_CITY_GAP: i16 = 12;
 
 struct State {
     container: Layer,
@@ -57,18 +60,18 @@ pub fn tick() {
         );
         state.text.set_text(time);
 
-        // With a second city shown, centre in the space to the right of its
-        // strip instead of across the whole row.
-        let left_margin = if config.second_city_enabled { second_city::BLOCK_W } else { 0 };
+        // Space the second city takes to the left of the clock.
+        let second_city_w = second_city::width().map_or(0, |w| w + SECOND_CITY_GAP);
+        let left = ((bounds.size.w - second_city_w - size.w) / 2).max(0);
         let text_h = size.h - MARGIN_TOP;
         let mut text_top = -MARGIN_TOP + (bounds.size.h / 2 - text_h / 2);
-        // Too wide to clear the strip: keep it flush against the strip
-        // rather than sliding back under the label.
-        let text_left = (left_margin + (bounds.size.w - left_margin) / 2 - size.w / 2).max(left_margin);
         if EMERY && config.time_font == TimeFont::Leco {
             text_top -= MARGIN_TOP_LECO;
         }
-        state.text.set_frame(GRect::new(text_left, text_top, size.w, size.h));
+        // A very long label gets covered rather than pushing the clock off screen.
+        let clock_x = (left + second_city_w).min(bounds.size.w - size.w);
+        state.text.set_frame(GRect::new(clock_x, text_top, size.w, size.h));
+        second_city::place(left, text_top + MARGIN_TOP, text_top + size.h);
     });
 }
 
