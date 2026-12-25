@@ -59,11 +59,9 @@ const customClay = function (this: ClayConfigApi, minified: { $: ClayItem }) {
         clayFetch.set(false);
 
         // Save initial states to detect changes to provider
-        var clayOwmApiKey = clayConfig.getItemByMessageKey('owmApiKey');
         var clayProvider = clayConfig.getItemByMessageKey('provider');
         var clayLocation = clayConfig.getItemByMessageKey('location');
         var initProvider = clayProvider.get();
-        var initOwmApiKey = clayOwmApiKey.get();
         var initLocation = clayLocation.get();
 
         function setVisible(item: ClayItem, visible: boolean) {
@@ -78,7 +76,6 @@ const customClay = function (this: ClayConfigApi, minified: { $: ClayItem }) {
         // Show only the options the chosen provider uses
         function layoutProvider() {
             setVisible(clayLocation, clayProvider.get() !== 'pebble');
-            setVisible(clayOwmApiKey, clayProvider.get() === 'openweathermap');
         }
 
         layoutProvider();
@@ -134,7 +131,6 @@ const customClay = function (this: ClayConfigApi, minified: { $: ClayItem }) {
         $('#main-form').on('submit', function() {
             var returnTo;
             if (clayProvider.get() !== initProvider
-                || clayOwmApiKey.get() !== initOwmApiKey
                 || clayLocation.get() !== initLocation) {
                 clayFetch.set(true);
             }

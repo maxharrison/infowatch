@@ -98,16 +98,6 @@
         "required": true
       },
       {
-        "name": "Internet",
-        "parameters": {
-          "domains": [
-            "api.openweathermap.org"
-          ]
-        },
-        "reason": "To get the forecast if you choose OpenWeatherMap",
-        "required": false
-      },
-      {
         "name": "Calendar",
         "reason": "To show your next event",
         "required": false

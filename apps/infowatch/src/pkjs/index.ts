@@ -1,6 +1,5 @@
 import WundergroundProvider = require('./weather/wunderground');
 import PebbleProvider = require('./weather/pebble');
-import OpenWeatherMapProvider = require('./weather/openweathermap');
 import WeatherProvider = require('./weather/provider');
 import clayConfig = require('./clay/config');
 import customClay = require('./clay/inject');
@@ -278,9 +277,6 @@ function createProvider(settings: ClaySettings): WeatherProvider {
         case 'pebble':
             provider = new PebbleProvider();
             break;
-        case 'openweathermap':
-            provider = new OpenWeatherMapProvider(settings.owmApiKey);
-            break;
         case 'wunderground':
             provider = new WundergroundProvider();
             break;
@@ -347,7 +343,6 @@ function clayTryDefaults(): void {
 function getDefaultClaySettings(): ClaySettings {
     return {
         provider: 'pebble',
-        owmApiKey: '',
         fetch: false,
         location: '',
         dayNightShading: true,

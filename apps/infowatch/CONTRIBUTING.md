@@ -96,7 +96,7 @@ When a fixture is active, prefer `claySettings` in the fixture for render-affect
 Example:
 
 ```javascript
-module.exports.owmApiKey = 'abc123';
+module.exports.provider = 'wunderground';
 ```
 
 ### PKJS storage reset (dev)
