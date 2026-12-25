@@ -1,0 +1,9 @@
+src/pkjs/dev-config.js
+# active-fixture.generated.js is committed (default: module.exports = null)
+# because index.ts requires it. Local fixture builds regenerate it; don't
+# commit that version.
+# PebbleKit JS is written in TypeScript; scripts/build-pkjs.js compiles each
+# src/pkjs/**/*.ts to a .js beside it. Keep only the plain-JS modules.
+src/pkjs/**/*.js
+!src/pkjs/clay/_source.js
+!src/pkjs/active-fixture.generated.js
