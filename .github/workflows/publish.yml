@@ -1,9 +1,10 @@
-name: Bump version
+name: Publish
 
 # Bumps package.json's semver MAJOR version by 1 per commit pushed to main
 # (minor/patch always reset to 0), then commits the change back as
 # github-actions[bot]. The `if` guard on the job stops that bump commit's
-# own push from re-triggering this workflow.
+# own push from re-triggering this workflow. The publish job then builds that
+# version and releases it to the Pebble appstore.
 
 on:
   push:
@@ -63,3 +64,33 @@ jobs:
           git add apps/infowatch/package.json apps/infowatch/package-lock.json
           git commit -m "Bump infowatch version to $(node -p "require('./apps/infowatch/package.json').version")"
           git push origin HEAD:main
+
+  publish:
+    needs: bump-version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Lets the Pebble appstore verify this workflow without a stored secret.
+      id-token: write
+    defaults:
+      run:
+        working-directory: apps/infowatch
+    steps:
+      # main, not the pushed commit, so the build has the bumped version.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+
+      - name: Build
+        run: nix develop ../.. -c bash -c 'npm ci && make build'
+
+      - name: Publish to the Pebble appstore
+        run: >-
+          nix develop ../.. -c pebble publish
+          --pbw build/infowatch.pbw
+          --non-interactive
+          --is-published
