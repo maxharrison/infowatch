@@ -1,36 +1,36 @@
 //! Status row above the calendar: quiet-time and Bluetooth icons, the month
-//! and year, and the battery widget.
+//! and year, and the battery widget. emery: the full date, then the icons, the
+//! forecast city and the battery.
 
 use alloc::{boxed::Box, ffi::CString};
 
 use pebble_sdk::{
     APP, GRect, Layer,
-    color::{GCOLOR_PICTON_BLUE, GCOLOR_RED, GCOLOR_WHITE},
-    sys,
+    color::{GCOLOR_LIGHT_GRAY, GCOLOR_PICTON_BLUE, GCOLOR_RED, GCOLOR_WHITE},
+    fmt, sys,
 };
 
-use super::{EMERY, battery, if_color};
+use super::{EMERY, battery, if_color, loading};
 use crate::{
     clock, config,
     gfx::{self, Align, Font, Gfx, LazyBitmap, Overflow, Resource},
     global::Global,
-    system,
+    storage, system,
 };
 
 const PADDING: i16 = 4;
 const MONTH_FONT_OFFSET: i16 = 7;
 const ICON_SIZE: i16 = 10;
-const ICON_SLOT_1_X: i16 = PADDING;
-const ICON_SLOT_2_X: i16 = PADDING * 2 + ICON_SIZE;
-// emery: icons centred in the taller row, bigger month text, and more room for
-// the battery percentage.
-const MONTH_FONT: Font = if EMERY { Font::Gothic24 } else { Font::Gothic18 };
+const DATE_FONT: Font = if EMERY { Font::Gothic18Bold } else { Font::Gothic18 };
+const CITY_FONT: Font = Font::Gothic18;
+/// emery: top of the row's text, lined up with the icons.
+const EMERY_TEXT_Y: i16 = -4;
 /// Total width of the battery widget, including its percentage.
-const BATTERY_W: i16 = if EMERY { 66 } else { 54 };
+const BATTERY_W: i16 = if EMERY { battery::GFX_W } else { 54 };
 
 struct State {
     layer: Layer,
-    month: CString,
+    date: CString,
     mute: LazyBitmap,
     bt: LazyBitmap,
     bt_disconnect: LazyBitmap,
@@ -41,22 +41,6 @@ static STATE: Global<State> = Global::new();
 
 fn icon_y(bounds_h: i16) -> i16 {
     if EMERY { (bounds_h - ICON_SIZE) / 2 } else { 0 }
-}
-
-fn month_rect(bounds: GRect, month: &CString) -> GRect {
-    if EMERY {
-        // emery: centre on the measured height to suit the taller row.
-        let size = gfx::text_size(
-            month,
-            MONTH_FONT,
-            GRect::new(0, 0, bounds.size.w, bounds.size.h),
-            Overflow::Fill,
-            Align::Center,
-        );
-        GRect::new(0, (bounds.size.h - size.h) / 2 - 5, bounds.size.w, size.h + 3)
-    } else {
-        GRect::new(0, -MONTH_FONT_OFFSET, bounds.size.w, 25)
-    }
 }
 
 fn show_qt_icon() -> bool {
@@ -72,15 +56,33 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
     let show_bt = connected && config.show_bt;
     let show_bt_disconnect = !connected && config.show_bt_disconnect;
     let y = icon_y(bounds.size.h);
-    let bt_rect = GRect::new(if show_qt { ICON_SLOT_2_X } else { ICON_SLOT_1_X }, y, ICON_SIZE, ICON_SIZE);
 
     STATE.with(|s| {
         s.mute.keep_if(show_qt);
         s.bt.keep_if(show_bt);
         s.bt_disconnect.keep_if(show_bt_disconnect);
 
+        // Icons fill from the left. emery: they follow the date.
+        let mut icon_x = PADDING;
+        gfx.set_text_color(GCOLOR_WHITE);
+        if EMERY {
+            let size = gfx::text_size(&s.date, DATE_FONT, bounds, Overflow::Fill, Align::Left);
+            gfx.draw_text(
+                &s.date,
+                DATE_FONT,
+                GRect::new(PADDING, EMERY_TEXT_Y, size.w, bounds.size.h),
+                Overflow::Fill,
+                Align::Left,
+            );
+            icon_x += size.w + PADDING;
+        } else {
+            let rect = GRect::new(0, -MONTH_FONT_OFFSET, bounds.size.w, 25);
+            gfx.draw_text(&s.date, DATE_FONT, rect, Overflow::Fill, Align::Center);
+        }
+
         if show_qt && let Some(icon) = s.mute.get() {
-            gfx.draw_bitmap_transparent(icon, GRect::new(ICON_SLOT_1_X, y, ICON_SIZE, ICON_SIZE));
+            gfx.draw_bitmap_transparent(icon, GRect::new(icon_x, y, ICON_SIZE, ICON_SIZE));
+            icon_x += ICON_SIZE + PADDING;
         }
         let bt_icon = if show_bt {
             s.bt.get()
@@ -90,11 +92,22 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
             None
         };
         if let Some(icon) = bt_icon {
-            gfx.draw_bitmap_transparent(icon, bt_rect);
+            gfx.draw_bitmap_transparent(icon, GRect::new(icon_x, y, ICON_SIZE, ICON_SIZE));
+            icon_x += ICON_SIZE + PADDING;
         }
 
-        gfx.set_text_color(GCOLOR_WHITE);
-        gfx.draw_text(&s.month, MONTH_FONT, month_rect(bounds, &s.month), Overflow::Fill, Align::Center);
+        if EMERY && loading::has_valid_data() {
+            let mut buffer = [0u8; 20];
+            let city_w = bounds.size.w - BATTERY_W - PADDING - icon_x;
+            gfx.set_text_color(GCOLOR_LIGHT_GRAY);
+            gfx.draw_text(
+                storage::city(&mut buffer),
+                CITY_FONT,
+                GRect::new(icon_x, EMERY_TEXT_Y, city_w, bounds.size.h),
+                Overflow::Ellipsis,
+                Align::Right,
+            );
+        }
     });
 }
 
@@ -105,12 +118,14 @@ fn on_connection_change(connected: bool) {
     }
 }
 
-/// "Jan 2026" for the current month.
-fn month_text() -> CString {
+/// "Jan 2026" for the current month. emery: "Thu 14 May" for today.
+fn date_text() -> CString {
     let tm = clock::localtime();
-    let mut buffer = [0u8; 10];
+    let format =
+        if EMERY { CString::new(fmt!("%a {} %b", tm.tm_mday)).unwrap_or_default() } else { CString::from(c"%b %Y") };
+    let mut buffer = [0u8; 24];
     // SAFETY: the buffer and format are valid and the length bounds writes.
-    let len = unsafe { sys::strftime(buffer.as_mut_ptr().cast(), buffer.len() as _, c"%b %Y".as_ptr(), &tm) };
+    let len = unsafe { sys::strftime(buffer.as_mut_ptr().cast(), buffer.len() as _, format.as_ptr(), &tm) };
     CString::new(&buffer[..len as usize]).unwrap_or_default()
 }
 
@@ -123,7 +138,7 @@ pub fn create(frame: GRect) -> Layer {
     layer.add_child(&mut battery_layer);
     STATE.set(State {
         layer: layer.clone(),
-        month: month_text(),
+        date: date_text(),
         mute: LazyBitmap::new(Resource::Mute, GCOLOR_WHITE),
         bt: LazyBitmap::new(Resource::BtConnect, if_color(GCOLOR_PICTON_BLUE, GCOLOR_WHITE)),
         bt_disconnect: LazyBitmap::new(Resource::BtDisconnect, if_color(GCOLOR_RED, GCOLOR_WHITE)),
@@ -133,10 +148,10 @@ pub fn create(frame: GRect) -> Layer {
     layer
 }
 
-/// Update the month text and redraw.
+/// Update the date text and redraw.
 pub fn refresh() {
     STATE.with(|s| {
-        s.month = month_text();
+        s.date = date_text();
         s.layer.mark_dirty();
     });
 }

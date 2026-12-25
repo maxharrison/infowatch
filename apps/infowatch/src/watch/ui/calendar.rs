@@ -1,10 +1,12 @@
-//! One-week calendar strip with today's date highlighted.
+//! One-week calendar strip with today's date highlighted. emery: with the
+//! weekday letter above each date.
 
 use alloc::ffi::CString;
+use core::ffi::CStr;
 
 use pebble_sdk::{
     GColor, GRect, Layer,
-    color::{GCOLOR_BLACK, GCOLOR_WHITE},
+    color::{GCOLOR_BLACK, GCOLOR_LIGHT_GRAY, GCOLOR_WHITE},
     fmt, sys,
 };
 
@@ -20,6 +22,12 @@ const DAYS_PER_WEEK: i16 = 7;
 const FONT_OFFSET: i16 = 5;
 const EMERY_TEXT_SHIFT_Y: i16 = 5;
 const EMERY_TEXT_SHIFT_X: i16 = 1;
+/// Weekday letters, Monday first to match the strip.
+const WEEKDAYS: [&CStr; DAYS_PER_WEEK as usize] = [c"M", c"T", c"W", c"T", c"F", c"S", c"S"];
+/// emery: height of the weekday row, and how far its text sits above the cell.
+const EMERY_WEEKDAY_H: i16 = 11;
+const EMERY_WEEKDAY_SHIFT_Y: i16 = 2;
+const EMERY_TODAY_RADIUS: u16 = 4;
 const SECONDS_PER_DAY: sys::time_t = 24 * 60 * 60;
 
 // emery: larger date fonts.
@@ -46,7 +54,7 @@ fn text_rect(cell: GRect, text: &CString, font: Font) -> GRect {
         // with "1" are nudged left so they look centred.
         let size =
             gfx::text_size(text, font, GRect::new(0, 0, cell.size.w, cell.size.h), Overflow::Fill, Align::Center);
-        let top = cell.origin.y + (cell.size.h - size.h) / 2 - EMERY_TEXT_SHIFT_Y;
+        let top = cell.origin.y + EMERY_WEEKDAY_H + (cell.size.h - EMERY_WEEKDAY_H - size.h) / 2 - EMERY_TEXT_SHIFT_Y;
         let bytes = text.as_bytes();
         let shift = if bytes.len() > 1 && bytes[0] == b'1' { EMERY_TEXT_SHIFT_X } else { 0 };
         GRect::new(cell.origin.x - shift, top, cell.size.w, size.h)
@@ -88,18 +96,30 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
     let today_color = today_color();
 
     gfx.set_fill_color(today_color);
-    gfx.fill_round_rect(cell_rect(bounds, i_today), 1);
+    gfx.fill_round_rect(cell_rect(bounds, i_today), if EMERY { EMERY_TODAY_RADIUS } else { 1 });
 
     for i in 0..NUM_WEEKS * DAYS_PER_WEEK {
         let tm = relative_tm((i - i_today) as i32);
-        let highlighted =
-            (config::highlight_sundays() && tm.tm_wday == 0) || (config::highlight_saturdays() && tm.tm_wday == 6);
         let is_today = i == i_today;
-        let font = if is_today || highlighted { FONT_BOLD } else { FONT };
+        let font = if is_today { FONT_BOLD } else { FONT };
         let color = if is_today { GColor::legible_over(today_color) } else { date_color(&tm) };
         let text = CString::new(fmt!("{}", tm.tm_mday)).unwrap_or_default();
         gfx.set_text_color(color);
-        gfx.draw_text(&text, font, text_rect(cell_rect(bounds, i), &text, font), Overflow::Fill, Align::Center);
+        let cell = cell_rect(bounds, i);
+        gfx.draw_text(&text, font, text_rect(cell, &text, font), Overflow::Fill, Align::Center);
+
+        if EMERY {
+            if !is_today && color == GCOLOR_WHITE {
+                gfx.set_text_color(GCOLOR_LIGHT_GRAY);
+            }
+            gfx.draw_text(
+                WEEKDAYS[(i % DAYS_PER_WEEK) as usize],
+                Font::Gothic14,
+                GRect::new(cell.origin.x, cell.origin.y - EMERY_WEEKDAY_SHIFT_Y, cell.size.w, 16),
+                Overflow::Fill,
+                Align::Center,
+            );
+        }
     }
 }
 

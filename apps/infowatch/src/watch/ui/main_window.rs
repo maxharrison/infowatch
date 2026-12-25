@@ -8,17 +8,20 @@ use super::{EMERY, battery, calendar, calendar_status, forecast, loading, second
 use crate::{clock, global::Global, message};
 
 const FORECAST_HEIGHT: i16 = 51;
-const WEATHER_STATUS_HEIGHT: i16 = 14;
+// emery: tall enough not to clip the tail of the "Q" in "AQ".
+const WEATHER_STATUS_HEIGHT: i16 = if EMERY { 18 } else { 14 };
 const TIME_HEIGHT: i16 = 45;
 
 const EMERY_WINDOW_PAD_X: i16 = 2;
 const EMERY_WINDOW_PAD_TOP: i16 = 2;
-const EMERY_WINDOW_PAD_BOTTOM: i16 = 4;
+/// emery: gap between the readings row and the graph.
+const EMERY_FORECAST_GAP: i16 = 1;
+const EMERY_FORECAST_HEIGHT: i16 = 80;
 
-// emery: taller status row for the larger month text and icons. The calendar
-// shows a single week, so its height is one fixed row.
-const CALENDAR_STATUS_HEIGHT: i16 = if EMERY { 20 } else { 13 };
-const CALENDAR_HEIGHT: i16 = if EMERY { 30 } else { 20 };
+// emery: taller status row for the larger text, and room for weekday letters
+// above the dates. The calendar shows a single week, so its height is fixed.
+const CALENDAR_STATUS_HEIGHT: i16 = if EMERY { 22 } else { 13 };
+const CALENDAR_HEIGHT: i16 = if EMERY { 38 } else { 20 };
 
 /// Hides the window at exit. pebble-sdk does not export its weak window
 /// type, so the weak reference lives inside this closure.
@@ -77,27 +80,18 @@ fn load(window: &mut Window) {
     let (w, h) = (bounds.size.w, bounds.size.h);
 
     if EMERY {
-        // emery: pad so content is not obscured by the screen edge, and split
-        // the space left by the fixed-height bands between the time and the
-        // forecast using their legacy weights.
+        // emery: pad so text is not obscured by the screen edge. The graph
+        // runs edge to edge, and the time gets the space the other bands leave.
         let content_x = EMERY_WINDOW_PAD_X;
         let content_y = EMERY_WINDOW_PAD_TOP;
         let content_w = w - EMERY_WINDOW_PAD_X * 2;
-        let forecast_w = w - content_x;
-        let content_h = h
-            - EMERY_WINDOW_PAD_TOP
-            - EMERY_WINDOW_PAD_BOTTOM
-            - CALENDAR_STATUS_HEIGHT
-            - CALENDAR_HEIGHT
-            - WEATHER_STATUS_HEIGHT;
-        let time_h = (content_h * TIME_HEIGHT) / (TIME_HEIGHT + FORECAST_HEIGHT);
-        let forecast_h = content_h - time_h;
         let calendar_y = content_y + CALENDAR_STATUS_HEIGHT;
         let time_y = calendar_y + CALENDAR_HEIGHT;
-        let weather_status_y = time_y + time_h;
-        let forecast_y = weather_status_y + WEATHER_STATUS_HEIGHT;
+        let forecast_y = h - EMERY_FORECAST_HEIGHT;
+        let weather_status_y = forecast_y - EMERY_FORECAST_GAP - WEATHER_STATUS_HEIGHT;
+        let time_h = weather_status_y - time_y;
 
-        window.add_child(&mut forecast::create(GRect::new(content_x, forecast_y, forecast_w, forecast_h)));
+        window.add_child(&mut forecast::create(GRect::new(0, forecast_y, w, EMERY_FORECAST_HEIGHT)));
         window.add_child(&mut weather_status::create(GRect::new(
             content_x,
             weather_status_y,
@@ -115,12 +109,7 @@ fn load(window: &mut Window) {
             content_w,
             CALENDAR_STATUS_HEIGHT + 1,
         )));
-        window.add_child(&mut loading::create(GRect::new(
-            content_x,
-            weather_status_y,
-            content_w,
-            h - EMERY_WINDOW_PAD_BOTTOM - weather_status_y,
-        )));
+        window.add_child(&mut loading::create(GRect::new(0, weather_status_y, w, h - weather_status_y)));
     } else {
         let forecast_y = h - FORECAST_HEIGHT;
         let weather_status_y = forecast_y - WEATHER_STATUS_HEIGHT;
@@ -160,7 +149,7 @@ fn unload() {
 
 fn minute_tick() {
     time::tick();
-    second_city::tick();
+    second_city::refresh();
     // Compare dates rather than watching for midnight: emulator time jumps
     // can change the date without passing through hour 0.
     let now = clock::localtime();

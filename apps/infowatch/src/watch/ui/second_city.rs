@@ -1,46 +1,31 @@
 //! A second city's time ("BKK" over "07:34") in a strip left of the clock.
 
-use alloc::{ffi::CString, vec::Vec};
+use alloc::ffi::CString;
 
 use pebble_sdk::{
-    GRect, TextAlignment, TextLayer,
-    color::{GCOLOR_CLEAR, GCOLOR_WHITE},
+    GRect, Layer,
+    color::{GCOLOR_LIGHT_GRAY, GCOLOR_WHITE},
     sys,
 };
 
 use super::EMERY;
 use crate::{
     clock, config,
-    gfx::{self, Align, Font, Overflow},
+    gfx::{self, Align, Font, Gfx, Overflow},
     global::Global,
 };
 
 /// Width of the strip. emery: wider, for the larger font on the taller screen.
 pub const BLOCK_W: i16 = if EMERY { 60 } else { 44 };
-const FONT: Font = if EMERY { Font::Gothic18 } else { Font::Gothic14 };
+const LABEL_FONT: Font = if EMERY { Font::Gothic18Bold } else { Font::Gothic14 };
+const TIME_FONT: Font = if EMERY { Font::Gothic18 } else { Font::Gothic14 };
+const LINE_H: i16 = if EMERY { 18 } else { 14 };
+/// Blank space above the glyphs, taken off so the lines look centred.
+const FONT_OFFSET: i16 = 3;
+const PADDING: i16 = if EMERY { 4 } else { 0 };
 const MINUTES_PER_DAY: i32 = 24 * 60;
 
-struct State {
-    text: TextLayer,
-    /// The strip; the text is vertically centred within it.
-    frame: GRect,
-}
-
-static STATE: Global<State> = Global::new();
-
-pub fn create(frame: GRect) -> TextLayer {
-    let mut text = TextLayer::new(frame).expect("out of memory creating text layer");
-    text.set_background_color(GCOLOR_CLEAR);
-    text.set_text_color(GCOLOR_WHITE);
-    text.set_alignment(TextAlignment::Left);
-    if let Some(font) = FONT.system().load() {
-        text.set_font(&font);
-    }
-    STATE.set(State { text: text.clone(), frame });
-    tick();
-    crate::mem_log!("after_second_city_layer_create");
-    text
-}
+static LAYER: Global<Layer> = Global::new();
 
 /// The second city's wall-clock time as a fixed UTC offset from the real
 /// UTC epoch, independent of the phone's timezone (and of fixtures).
@@ -55,37 +40,43 @@ fn second_city_time(offset_minutes: i16) -> CString {
     config::format_time(&tm)
 }
 
-pub fn tick() {
+unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
+    let Some(mut gfx) = (unsafe { Gfx::from_raw(ctx) }) else { return };
     let config = config::get();
-    STATE.with(|state| {
-        state.text.set_hidden(!config.second_city_enabled);
-        if !config.second_city_enabled {
-            return;
-        }
+    if !config.second_city_enabled {
+        return;
+    }
+    let bounds = gfx::layer_bounds(layer);
+    let label = CString::new(config.second_city_label()).unwrap_or_default();
+    let lines = if label.is_empty() { 1 } else { 2 };
+    let mut rect = GRect::new(
+        PADDING,
+        (bounds.size.h - LINE_H * lines) / 2 - FONT_OFFSET,
+        bounds.size.w - PADDING,
+        LINE_H + FONT_OFFSET * 2,
+    );
 
-        let time = second_city_time(config.second_city_offset);
-        let label = config.second_city_label();
-        let mut text: Vec<u8> = Vec::with_capacity(label.len() + 1 + time.as_bytes().len());
-        if !label.is_empty() {
-            text.extend_from_slice(label);
-            text.push(b'\n');
-        }
-        text.extend_from_slice(time.as_bytes());
-        let text = CString::new(text).unwrap_or_default();
-
-        let frame = state.frame;
-        let content =
-            gfx::text_size(&text, FONT, GRect::new(0, 0, frame.size.w, frame.size.h), Overflow::WordWrap, Align::Left);
-        state.text.set_text(text);
-        let top = (frame.origin.y + (frame.size.h - content.h) / 2).max(frame.origin.y);
-        state.text.set_frame(GRect::new(frame.origin.x, top, frame.size.w, content.h));
-    });
+    if !label.is_empty() {
+        gfx.set_text_color(if EMERY { GCOLOR_LIGHT_GRAY } else { GCOLOR_WHITE });
+        gfx.draw_text(&label, LABEL_FONT, rect, Overflow::Fill, Align::Left);
+        rect.origin.y += LINE_H;
+    }
+    gfx.set_text_color(GCOLOR_WHITE);
+    gfx.draw_text(&second_city_time(config.second_city_offset), TIME_FONT, rect, Overflow::Fill, Align::Left);
 }
 
+pub fn create(frame: GRect) -> Layer {
+    let layer = gfx::custom_layer(frame, update);
+    LAYER.set(layer.clone());
+    crate::mem_log!("after_second_city_layer_create");
+    layer
+}
+
+/// Redraw with the current time and settings.
 pub fn refresh() {
-    tick();
+    LAYER.with(|layer| layer.mark_dirty());
 }
 
 pub fn destroy() {
-    STATE.take();
+    LAYER.take();
 }

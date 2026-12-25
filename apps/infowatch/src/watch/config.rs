@@ -214,14 +214,6 @@ pub fn time_font() -> Font {
     }
 }
 
-pub fn highlight_sundays() -> bool {
-    get().color_sunday != GCOLOR_WHITE
-}
-
-pub fn highlight_saturdays() -> bool {
-    get().color_saturday != GCOLOR_WHITE
-}
-
 /// `GColorFromHEX`: reduce a 0xRRGGBB colour to Pebble's 2-bit channels.
 pub const fn color_from_hex(hex: u32) -> GColor {
     let r = ((hex >> 16) & 0xFF) as u8;

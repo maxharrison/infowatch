@@ -1,11 +1,11 @@
-//! Battery widget: percentage, charging bolt and a battery outline filled to
-//! the charge level. Lives inside the calendar status row.
+//! Battery widget: percentage (not on emery), charging bolt and a battery
+//! outline filled to the charge level. Lives inside the calendar status row.
 
 use alloc::{boxed::Box, ffi::CString};
 
 use pebble_sdk::{
     APP, BatteryChargeState, GColor, GRect, Layer,
-    color::{GCOLOR_GREEN, GCOLOR_RED, GCOLOR_WHITE, GCOLOR_YELLOW},
+    color::{GCOLOR_GREEN, GCOLOR_LIGHT_GRAY, GCOLOR_RED, GCOLOR_WHITE, GCOLOR_YELLOW},
     fmt, sys,
 };
 
@@ -24,13 +24,12 @@ const ICON_SPACING: i16 = 3;
 const POWER_ICON_W: i16 = 7;
 /// Size of the [charge icon][gap][outline][nub] cluster; the percentage is
 /// drawn in whatever space is left to its left.
-const GFX_W: i16 = 29;
+pub const GFX_W: i16 = 29;
 const GFX_H: i16 = 10;
 const PERCENT_GAP: i16 = 3;
 
-// emery: a larger number to match the taller status row.
-const PERCENT_FONT: Font = if EMERY { Font::Gothic18 } else { Font::Gothic14 };
-const PERCENT_TEXT_Y: i16 = if EMERY { -4 } else { -3 };
+const PERCENT_FONT: Font = Font::Gothic14;
+const PERCENT_TEXT_Y: i16 = -3;
 
 struct State {
     layer: Layer,
@@ -83,10 +82,15 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
     });
 
     // Outline and nub.
-    gfx.set_stroke_color(GCOLOR_WHITE);
+    gfx.set_stroke_color(if EMERY { GCOLOR_LIGHT_GRAY } else { GCOLOR_WHITE });
     gfx.set_stroke_width(STROKE as u8);
     gfx.draw_rect(GRect::new(battery_x, gfx_y, battery_w, GFX_H));
     gfx.draw_rect(GRect::new(battery_x + battery_w - 1, gfx_y + GFX_H / 2 - NUB_H / 2, NUB_W + 1, NUB_H));
+
+    // emery: the outline alone shows the level, to leave room for the city.
+    if EMERY {
+        return;
+    }
 
     // Percentage snug against the outline, or left of the bolt when charging.
     let percent_right = (if show_power_icon { gfx_x } else { battery_x }) - PERCENT_GAP;
