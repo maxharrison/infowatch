@@ -1,0 +1,3 @@
+Weather, calendar and a second city at a glance for Pebble Time 2. Shows a 24-hour temperature, rain and humidity forecast, plus UV, air quality and sunset.
+
+Based on ForecasWatch 2 by Matt Rossman (GPL-3.0).
