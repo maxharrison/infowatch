@@ -315,7 +315,7 @@ function getDefaultClaySettings(): ClaySettings {
         fetch: false,
         location: '',
         dayNightShading: true,
-        timeLeadingZero: false,
+        timeLeadingZero: true,
         timeShowAmPm: false,
         timeFont: 'roboto',
         colorTime: DEFAULT_COLOR_WHITE,
@@ -326,9 +326,9 @@ function getDefaultClaySettings(): ClaySettings {
         showQt: true,
         vibe: false,
         btIcons: 'both',
-        secondCityEnabled: false,
-        secondCityLabel: '',
-        secondCityOffset: '0'
+        secondCityEnabled: true,
+        secondCityLabel: 'BKK',
+        secondCityOffset: '420'
     };
 }
 

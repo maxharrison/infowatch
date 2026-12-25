@@ -56,7 +56,7 @@ pub struct Config {
 
 impl Config {
     pub const DEFAULT: Self = Self {
-        time_lead_zero: false,
+        time_lead_zero: true,
         prev_week: true,
         show_qt: true,
         show_bt: true,
@@ -69,9 +69,9 @@ impl Config {
         color_sunday: GCOLOR_RED,
         color_time: GCOLOR_WHITE,
         day_night_shading: true,
-        second_city_enabled: false,
-        second_city_offset: 0,
-        second_city_label: [0; SECOND_CITY_LABEL_MAX],
+        second_city_enabled: true,
+        second_city_offset: 420,
+        second_city_label: *b"BKK\0\0\0\0\0",
     };
 
     /// The label bytes up to (not including) the first NUL.
