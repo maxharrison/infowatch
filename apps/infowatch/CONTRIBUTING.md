@@ -148,7 +148,7 @@ scripts/install-emulator.sh --logs
 
 This project pins `pebble-tool` to an exact version (installed via pipx; see the build prerequisites above). `flake.nix` pins its own version for `nix develop`.
 
-To bump the pinned version, install the new version and update the references in `flake.nix`, `CONTRIBUTING.md` and `CLAUDE.md`:
+To bump the pinned version, install the new version and update the references in `flake.nix`, `CONTRIBUTING.md` and `AGENTS.md`:
 
 ```bash
 pipx install --force pebble-tool==<new-version>
