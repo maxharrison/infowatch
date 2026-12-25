@@ -2,6 +2,8 @@
 
 After you've added a feature run `make build` (or `scripts/build.sh`) to verify it builds. `mise` is no longer used — the toolchain is provisioned in the env and tasks live in the `Makefile` / `scripts/`.
 
+Locally, run commands inside `nix develop` (see `flake.nix`). It provides pebble-tool, Node, rustup and libclang on macOS and Linux. On macOS the SDK bundles its own ARM GCC and `qemu-pebble`; the flake works around `qemu-pebble` expecting Homebrew's libpng.
+
 If you need runtime logs, `scripts/install-emulator.sh --logs` runs it in an emulator and prints logs to the terminal. The process stays alive until the emulator is closed.
 
 ### Building in Claude Code on the web / remote sessions
