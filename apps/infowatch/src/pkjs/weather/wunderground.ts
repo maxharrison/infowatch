@@ -119,7 +119,8 @@ class WundergroundProvider extends WeatherProvider {
             url,
             'GET',
             function(response) {
-                const match = response.match(/observations\/current\?apiKey=([a-z0-9]*)/);
+                const match = response.match(/"API_KEY"\s*:\s*"([a-z0-9]+)"/)
+                    || response.match(/observations\/current\?apiKey=([a-z0-9]+)/);
                 if (!match || !match[1]) {
                     onFailure({ stage: 'provider_data', code: 'wu_api_key_not_found' });
                     return;
@@ -154,6 +155,14 @@ class WundergroundProvider extends WeatherProvider {
             this.clearApiKey();
         }
 
+        // Drop a rejected key so the next fetch gets a new one
+        function handleFailure(failure: FetchFailure): void {
+            if (failure.code === 'wu_current_status_401' || failure.code === 'wu_forecast_status_401') {
+                provider.clearApiKey();
+            }
+            onFailure(failure);
+        }
+
         this.withApiKey(function(apiKey) {
             provider.withWundergroundCurrent(lat, lon, apiKey, function(currentTemp) {
                 provider.withWundergroundForecast(lat, lon, apiKey, function(forecast) {
@@ -172,8 +181,8 @@ class WundergroundProvider extends WeatherProvider {
                     // index; the first entry is the current hour.
                     provider.uvIndex = forecast[0].uv_index;
                     onSuccess();
-                }, onFailure);
-            }, onFailure);
+                }, handleFailure);
+            }, handleFailure);
         }, onFailure);
     }
 }

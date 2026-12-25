@@ -4,11 +4,11 @@ const versionLabel = 'v' + meta.version;
 const clayConfig = [
     {
         "type": "heading",
-        "defaultValue": "ForecasWatch2"
+        "defaultValue": "InfoWatch"
     },
     {
         "type": "text",
-        "defaultValue": "Contribute on <a href=\"https://github.com/mattrossman/forecaswatch2\">GitHub!</a>"
+        "defaultValue": "Contribute on <a href=\"https://github.com/maxharrison/pebble\">GitHub!</a>"
     },
     {
         "type": "section",
