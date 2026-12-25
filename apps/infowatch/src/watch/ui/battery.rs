@@ -5,7 +5,7 @@ use alloc::{boxed::Box, ffi::CString};
 
 use pebble_sdk::{
     APP, BatteryChargeState, GColor, GRect, Layer,
-    color::{GCOLOR_GREEN, GCOLOR_LIGHT_GRAY, GCOLOR_RED, GCOLOR_WHITE, GCOLOR_YELLOW},
+    color::{GCOLOR_GREEN, GCOLOR_RED, GCOLOR_WHITE, GCOLOR_YELLOW},
     fmt, sys,
 };
 
@@ -45,7 +45,8 @@ fn level_color(level: i16) -> GColor {
     if !COLOR {
         GCOLOR_WHITE
     } else if level >= 50 {
-        GCOLOR_GREEN
+        // emery: colour only as a warning.
+        if EMERY { GCOLOR_WHITE } else { GCOLOR_GREEN }
     } else if level >= 30 {
         GCOLOR_YELLOW
     } else {
@@ -82,7 +83,7 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
     });
 
     // Outline and nub.
-    gfx.set_stroke_color(if EMERY { GCOLOR_LIGHT_GRAY } else { GCOLOR_WHITE });
+    gfx.set_stroke_color(GCOLOR_WHITE);
     gfx.set_stroke_width(STROKE as u8);
     gfx.draw_rect(GRect::new(battery_x, gfx_y, battery_w, GFX_H));
     gfx.draw_rect(GRect::new(battery_x + battery_w - 1, gfx_y + GFX_H / 2 - NUB_H / 2, NUB_W + 1, NUB_H));

@@ -1,4 +1,4 @@
-//! 24-hour forecast graph: temperature (red), precipitation probability
+//! 24-hour forecast graph: temperature (red; orange on emery), precipitation probability
 //! (filled blue), humidity (green), optional night shading, hour labels and
 //! the hi/lo temperature labels on the left axis, with the current
 //! temperature (bold) centred vertically between them. emery: no humidity or
@@ -9,8 +9,9 @@ use alloc::ffi::CString;
 use pebble_sdk::{
     GColor, GPoint, GRect, GSize, Layer,
     color::{
-        GCOLOR_BLACK, GCOLOR_BLUE, GCOLOR_COBALT_BLUE, GCOLOR_DARK_GRAY, GCOLOR_DUKE_BLUE, GCOLOR_LIGHT_GRAY,
-        GCOLOR_MALACHITE, GCOLOR_ORANGE, GCOLOR_PICTON_BLUE, GCOLOR_RED, GCOLOR_VIVID_CERULEAN, GCOLOR_WHITE,
+        GCOLOR_BLACK, GCOLOR_BLUE, GCOLOR_CHROME_YELLOW, GCOLOR_COBALT_BLUE, GCOLOR_DARK_GRAY, GCOLOR_DUKE_BLUE,
+        GCOLOR_LIGHT_GRAY, GCOLOR_MALACHITE, GCOLOR_ORANGE, GCOLOR_PICTON_BLUE, GCOLOR_RED, GCOLOR_VIVID_CERULEAN,
+        GCOLOR_WHITE,
     },
     fmt, sys,
 };
@@ -43,7 +44,7 @@ const LINE_LABEL_W: i16 = 40;
 const LINE_LABEL_H: i16 = 22;
 /// Offset from the line to the top of a label drawn above it.
 const LINE_LABEL_ABOVE: i16 = -23;
-const NOW_DOT_R: u16 = 4;
+const NOW_DOT_R: u16 = 5;
 
 const NIGHT_HATCH_SPACING: i16 = if COLOR { 6 } else { 7 };
 const NIGHT_HATCH_COLOR: GColor = if_color(GCOLOR_COBALT_BLUE, GCOLOR_WHITE);
@@ -363,7 +364,7 @@ fn draw(gfx: &mut Gfx, bounds: GRect, state: &State) {
         let (label_x, align) = if EMERY && label_i == 0 { (1, Align::Left) } else { (x - 20, Align::Center) };
         gfx.draw_text(
             &hour_label(start_hour + label_i),
-            Font::Gothic14,
+            if EMERY { Font::Gothic14Bold } else { Font::Gothic14 },
             GRect::new(label_x, label_y, 40, label_h),
             Overflow::WordWrap,
             align,
@@ -400,8 +401,8 @@ fn draw(gfx: &mut Gfx, bounds: GRect, state: &State) {
         gfx.set_stroke_color(HUMIDITY_LINE_COLOR);
         gfx.draw_polyline(&mut points_humidity[..num_entries]);
     }
-    gfx.set_stroke_color(if_color(GCOLOR_RED, GCOLOR_WHITE));
-    gfx.set_stroke_width(3); // only odd widths are supported
+    gfx.set_stroke_color(if EMERY { GCOLOR_CHROME_YELLOW } else { if_color(GCOLOR_RED, GCOLOR_WHITE) });
+    gfx.set_stroke_width(if EMERY { 5 } else { 3 }); // only odd widths are supported
     gfx.draw_polyline(&mut points_temp[..num_entries]);
 
     // Axes; off emery the strip left of the graph is painted over to hide plot

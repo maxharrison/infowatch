@@ -5,7 +5,7 @@ use alloc::ffi::CString;
 
 use pebble_sdk::{
     GRect, Layer,
-    color::{GCOLOR_LIGHT_GRAY, GCOLOR_WHITE},
+    color::{GCOLOR_VIVID_CERULEAN, GCOLOR_WHITE},
     sys,
 };
 
@@ -17,8 +17,7 @@ use crate::{
     global::Global,
 };
 
-const LABEL_FONT: Font = if EMERY { Font::Gothic18Bold } else { Font::Gothic14 };
-const TIME_FONT: Font = if EMERY { Font::Gothic18 } else { Font::Gothic14 };
+const FONT: Font = if EMERY { Font::Gothic18Bold } else { Font::Gothic14 };
 /// Blank space above the glyphs in the fonts, and the glyph height.
 const GLYPH_TOP: i16 = if EMERY { 7 } else { 5 };
 const GLYPH_H: i16 = if EMERY { 11 } else { 9 };
@@ -56,10 +55,10 @@ fn label(config: &Config) -> CString {
 pub fn width() -> Option<i16> {
     let config = config::get();
     let measure =
-        |text: &CString, font| gfx::text_size(text, font, GRect::new(0, 0, 200, TEXT_H), Overflow::Fill, Align::Left).w;
-    config.second_city_enabled.then(|| {
-        measure(&label(&config), LABEL_FONT).max(measure(&second_city_time(config.second_city_offset), TIME_FONT))
-    })
+        |text: &CString| gfx::text_size(text, FONT, GRect::new(0, 0, 200, TEXT_H), Overflow::Fill, Align::Left).w;
+    config
+        .second_city_enabled
+        .then(|| measure(&label(&config)).max(measure(&second_city_time(config.second_city_offset))))
 }
 
 unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
@@ -71,11 +70,11 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
     let w = gfx::layer_bounds(layer).size.w;
     STATE.with(|s| {
         let rect = |y| GRect::new(s.x, y - GLYPH_TOP, w - s.x, TEXT_H);
-        gfx.set_text_color(if EMERY { GCOLOR_LIGHT_GRAY } else { GCOLOR_WHITE });
-        gfx.draw_text(&label(&config), LABEL_FONT, rect(s.top), Overflow::Fill, Align::Left);
+        gfx.set_text_color(if EMERY { GCOLOR_VIVID_CERULEAN } else { GCOLOR_WHITE });
+        gfx.draw_text(&label(&config), FONT, rect(s.top), Overflow::Fill, Align::Left);
         gfx.set_text_color(GCOLOR_WHITE);
         let time = second_city_time(config.second_city_offset);
-        gfx.draw_text(&time, TIME_FONT, rect(s.bottom - GLYPH_H), Overflow::Fill, Align::Left);
+        gfx.draw_text(&time, FONT, rect(s.bottom - GLYPH_H), Overflow::Fill, Align::Left);
     });
 }
 

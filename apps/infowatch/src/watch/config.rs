@@ -203,12 +203,11 @@ pub fn n_today() -> i32 {
     (clock::localtime().tm_wday + 6) % 7
 }
 
-/// The configured main time font.
+/// The main time font. emery: always LECO, as in Pebble's own watchfaces.
 pub fn time_font() -> Font {
     match get().time_font {
+        _ if EMERY => Font::Leco42Numbers,
         TimeFont::Roboto => Font::RobotoBoldSubset49,
-        // emery: use the larger LECO size on the taller screen.
-        TimeFont::Leco if EMERY => Font::Leco60NumbersAmPm,
         TimeFont::Leco => Font::Leco42Numbers,
         TimeFont::Bitham => Font::Bitham42MediumNumbers,
     }
