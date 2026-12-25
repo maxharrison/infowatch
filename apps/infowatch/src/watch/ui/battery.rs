@@ -1,5 +1,5 @@
-//! Battery widget: percentage (not on emery), charging bolt and a battery
-//! outline filled to the charge level. Lives inside the calendar status row.
+//! Battery widget: percentage, charging bolt and a battery outline filled to
+//! the charge level. Lives inside the calendar status row.
 
 use alloc::{boxed::Box, ffi::CString};
 
@@ -24,12 +24,12 @@ const ICON_SPACING: i16 = 3;
 const POWER_ICON_W: i16 = 7;
 /// Size of the [charge icon][gap][outline][nub] cluster; the percentage is
 /// drawn in whatever space is left to its left.
-pub const GFX_W: i16 = 29;
+const GFX_W: i16 = 29;
 const GFX_H: i16 = 10;
 const PERCENT_GAP: i16 = 3;
 
-const PERCENT_FONT: Font = Font::Gothic14;
-const PERCENT_TEXT_Y: i16 = -3;
+const PERCENT_FONT: Font = if EMERY { Font::Gothic18Bold } else { Font::Gothic14 };
+const PERCENT_TEXT_Y: i16 = if EMERY { -4 } else { -3 };
 
 struct State {
     layer: Layer,
@@ -52,6 +52,19 @@ fn level_color(level: i16) -> GColor {
     } else {
         GCOLOR_RED
     }
+}
+
+fn percent_text(level: i16) -> CString {
+    CString::new(fmt!("{}", level)).unwrap_or_default()
+}
+
+/// Width the widget takes up now, from its right edge.
+pub fn width() -> i16 {
+    let state = clock::battery_state();
+    let text = percent_text(state.charge_percent as i16);
+    let text_w = gfx::text_size(&text, PERCENT_FONT, GRect::new(0, 0, 60, 24), Overflow::Fill, Align::Right).w;
+    let icon_w = if state.is_charging || state.is_plugged { GFX_W } else { GFX_W - POWER_ICON_W - ICON_SPACING };
+    icon_w + PERCENT_GAP + text_w
 }
 
 unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
@@ -88,14 +101,9 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
     gfx.draw_rect(GRect::new(battery_x, gfx_y, battery_w, GFX_H));
     gfx.draw_rect(GRect::new(battery_x + battery_w - 1, gfx_y + GFX_H / 2 - NUB_H / 2, NUB_W + 1, NUB_H));
 
-    // emery: the outline alone shows the level, to leave room for the city.
-    if EMERY {
-        return;
-    }
-
     // Percentage snug against the outline, or left of the bolt when charging.
     let percent_right = (if show_power_icon { gfx_x } else { battery_x }) - PERCENT_GAP;
-    let text = CString::new(fmt!("{}", level)).unwrap_or_default();
+    let text = percent_text(level);
     gfx.set_text_color(GCOLOR_WHITE);
     gfx.draw_text(&text, PERCENT_FONT, GRect::new(0, PERCENT_TEXT_Y, percent_right, h), Overflow::Fill, Align::Right);
 }

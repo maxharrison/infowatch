@@ -1,5 +1,5 @@
 //! Status row above the calendar: quiet-time and Bluetooth icons, the month
-//! and year, and the battery widget. emery: the full date, then the icons, the
+//! and year, and the battery widget. emery: the date, then the icons, the
 //! forecast city and the battery.
 
 use alloc::{boxed::Box, ffi::CString};
@@ -26,7 +26,7 @@ const CITY_FONT: Font = Font::Gothic18Bold;
 /// emery: top of the row's text, lined up with the icons.
 const EMERY_TEXT_Y: i16 = -4;
 /// Total width of the battery widget, including its percentage.
-const BATTERY_W: i16 = if EMERY { battery::GFX_W } else { 54 };
+const BATTERY_W: i16 = if EMERY { 60 } else { 54 };
 
 struct State {
     layer: Layer,
@@ -98,7 +98,7 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
 
         if EMERY && loading::has_valid_data() {
             let mut buffer = [0u8; 20];
-            let city_w = bounds.size.w - BATTERY_W - PADDING - icon_x;
+            let city_w = bounds.size.w - PADDING - battery::width() - PADDING - icon_x;
             gfx.draw_text(
                 storage::city(&mut buffer),
                 CITY_FONT,
@@ -117,11 +117,12 @@ fn on_connection_change(connected: bool) {
     }
 }
 
-/// "Jan 2026" for the current month. emery: "Thu 14 May" for today.
+/// "Jan 2026" for the current month. emery: "14 May" for today; the
+/// calendar below shows the weekday.
 fn date_text() -> CString {
     let tm = clock::localtime();
     let format =
-        if EMERY { CString::new(fmt!("%a {} %b", tm.tm_mday)).unwrap_or_default() } else { CString::from(c"%b %Y") };
+        if EMERY { CString::new(fmt!("{} %b", tm.tm_mday)).unwrap_or_default() } else { CString::from(c"%b %Y") };
     let mut buffer = [0u8; 24];
     // SAFETY: the buffer and format are valid and the length bounds writes.
     let len = unsafe { sys::strftime(buffer.as_mut_ptr().cast(), buffer.len() as _, format.as_ptr(), &tm) };
