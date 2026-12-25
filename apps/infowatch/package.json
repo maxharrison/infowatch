@@ -108,6 +108,11 @@
         "required": false
       },
       {
+        "name": "Calendar",
+        "reason": "To show your next event",
+        "required": false
+      },
+      {
         "name": "Health",
         "reason": "To show your heart rate",
         "required": false
@@ -145,7 +150,9 @@
       "CLAY_SECOND_CITY_ENABLED",
       "CLAY_SECOND_CITY_OFFSET",
       "CLAY_SECOND_CITY_LABEL",
-      "AIR_QUALITY"
+      "AIR_QUALITY",
+      "EVENT_START",
+      "EVENT_NAME"
     ]
   },
   "devDependencies": {

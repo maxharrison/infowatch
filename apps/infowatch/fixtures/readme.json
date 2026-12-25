@@ -22,6 +22,11 @@
     "secondCity": "Asia/Bangkok",
     "secondCityLabel": "BKK"
   },
+  "event": {
+    "name": "Dentist",
+    "hour": 14,
+    "minute": 30
+  },
   "weather": {
     "city": "Chicago",
     "currentTemp": 52,

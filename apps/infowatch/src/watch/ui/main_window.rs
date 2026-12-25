@@ -4,7 +4,8 @@ use alloc::boxed::Box;
 
 use pebble_sdk::{APP, GRect, Layer, TimeUnits, Window, color::GCOLOR_BLACK};
 
-use super::{EMERY, battery, calendar, calendar_status, forecast, loading, second_city, time, weather_status};
+use super::calendar_status::DateText;
+use super::{EMERY, battery, calendar, calendar_status, event, forecast, loading, second_city, time, weather_status};
 use crate::{clock, global::Global, message};
 
 const FORECAST_HEIGHT: i16 = 51;
@@ -22,6 +23,13 @@ const EMERY_FORECAST_HEIGHT: i16 = 80;
 // above the dates. The calendar shows a single week, so its height is fixed.
 const CALENDAR_STATUS_HEIGHT: i16 = if EMERY { 22 } else { 13 };
 const CALENDAR_HEIGHT: i16 = if EMERY { 38 } else { 20 };
+// emery: while an event is shown, the calendar shrinks to just the dates and
+// the event goes between them and the clock.
+const EMERY_DATES_Y: i16 = 23;
+const EMERY_DATES_HEIGHT: i16 = 21;
+const EMERY_EVENT_X: i16 = 5;
+const EMERY_EVENT_Y: i16 = 52;
+const EMERY_EVENT_HEIGHT: i16 = 19;
 
 /// Hides the window at exit. pebble-sdk does not export its weak window
 /// type, so the weak reference lives inside this closure.
@@ -30,9 +38,13 @@ static HIDE_WINDOW: Global<Box<dyn FnOnce()>> = Global::new();
 static LAST_DAY: Global<(i32, i32)> = Global::new();
 
 /// emery: the layers that move when Timeline Quick View covers the bottom of
-/// the screen.
+/// the screen, or when an event is coming up.
 struct Movable {
     calendar: Layer,
+    /// The calendar's frame while no event is shown.
+    calendar_frame: GRect,
+    event: Layer,
+    event_shown: bool,
     /// The second city and the clock, which share the time row.
     time_row: [Layer; 2],
     /// Weather status, forecast and the "No data" panel.
@@ -111,7 +123,10 @@ fn load(window: &mut Window) {
         let time_rect = GRect::new(content_x, time_y, content_w, time_h);
         let mut second_city = second_city::create(time_rect);
         let mut time = time::create(time_rect);
-        let mut calendar = calendar::create(GRect::new(content_x, calendar_y, content_w, CALENDAR_HEIGHT));
+        let calendar_frame = GRect::new(content_x, calendar_y, content_w, CALENDAR_HEIGHT);
+        let mut calendar = calendar::create(calendar_frame);
+        let mut event =
+            event::create(GRect::new(EMERY_EVENT_X, EMERY_EVENT_Y, w - EMERY_EVENT_X * 2, EMERY_EVENT_HEIGHT));
         // +1 to stop text clipping
         let mut calendar_status =
             calendar_status::create(GRect::new(content_x, content_y, content_w, CALENDAR_STATUS_HEIGHT + 1));
@@ -122,6 +137,7 @@ fn load(window: &mut Window) {
             &mut second_city,
             &mut time,
             &mut calendar,
+            &mut event,
             &mut calendar_status,
             &mut loading,
         ] {
@@ -131,6 +147,9 @@ fn load(window: &mut Window) {
         let handle = APP.unobstructed_area.subscribe(move |area: GRect| set_covered(h - area.size.h));
         MOVABLE.set(Movable {
             calendar,
+            calendar_frame,
+            event,
+            event_shown: false,
             time_row: [second_city, time],
             below: [weather_status, forecast, loading],
             covered: 0,
@@ -140,6 +159,7 @@ fn load(window: &mut Window) {
         // origin, because older firmware ignores a layer's position.
         let screen = Layer::new(bounds).expect("out of memory creating layer");
         set_covered(h - screen.get_unobstructed_bounds().size.h);
+        refresh_event();
     } else {
         let forecast_y = h - FORECAST_HEIGHT;
         let weather_status_y = forecast_y - WEATHER_STATUS_HEIGHT;
@@ -178,7 +198,6 @@ fn set_covered(covered: i16) {
     // Evens out the gaps around the clock in the tighter layout.
     let nudge = if covered > 0 { 3 } else { -3 };
     MOVABLE.with(|m| {
-        m.calendar.set_hidden(covered > 0);
         for layer in &mut m.time_row {
             let mut frame = layer.get_frame();
             frame.origin.y -= calendar_change + nudge;
@@ -191,8 +210,38 @@ fn set_covered(covered: i16) {
             layer.set_frame(frame);
         }
     });
-    calendar_status::set_calendar_hidden(covered > 0);
+    refresh_event();
     time::tick();
+}
+
+/// emery: show or hide the event, and make the calendar fit. Quick View shows
+/// the next event itself, so there is no room or need for both.
+pub fn refresh_event() {
+    let coming_up = event::start().is_some();
+    let Some((covered, shown, changed)) = MOVABLE.with(|m| {
+        let covered = m.covered > 0;
+        let shown = coming_up && !covered;
+        let dates = GRect::new(m.calendar_frame.origin.x, EMERY_DATES_Y, m.calendar_frame.size.w, EMERY_DATES_HEIGHT);
+        m.calendar.set_hidden(covered);
+        m.calendar.set_frame(if shown { dates } else { m.calendar_frame });
+        m.event.set_hidden(!shown);
+        let changed = m.event_shown != shown;
+        m.event_shown = shown;
+        (covered, shown, changed)
+    }) else {
+        return;
+    };
+    calendar::set_letters(!shown);
+    calendar_status::set_date_content(match (covered, shown) {
+        (true, _) => DateText::WeekdayAndDay,
+        (_, true) => DateText::Weekday,
+        _ => DateText::Default,
+    });
+    event::refresh();
+    if changed {
+        // The graph marks the event too.
+        forecast::refresh();
+    }
 }
 
 fn unload() {
@@ -205,6 +254,7 @@ fn unload() {
     weather_status::destroy();
     forecast::destroy();
     calendar::destroy();
+    event::destroy();
     battery::destroy();
     calendar_status::destroy();
     loading::destroy();
@@ -225,5 +275,6 @@ fn minute_tick() {
     calendar_status::refresh_icons();
     // The heart rate comes from the watch, so it changes between fetches.
     weather_status::refresh();
+    refresh_event();
     loading::refresh();
 }

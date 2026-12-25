@@ -9,6 +9,7 @@ use pebble_sdk::{GColor, Platform};
 pub mod battery;
 pub mod calendar;
 pub mod calendar_status;
+pub mod event;
 pub mod forecast;
 pub mod loading;
 pub mod main_window;

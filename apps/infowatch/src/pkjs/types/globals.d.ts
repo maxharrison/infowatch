@@ -48,6 +48,10 @@ interface PluginNumber {
 /** The parts of a plugin property this app reads. Any of them can be missing. */
 interface PluginProperty {
     numericValue?: PluginNumber;
+    shortText?: { text: string };
+    longText?: { text: string };
+    timestamp?: { value: number };
+    boolean?: { value: boolean };
     series?: {
         start?: number;
         stepSec?: number;
@@ -123,6 +127,7 @@ interface DevConfig {
 interface Fixture {
     name?: string;
     claySettings?: { [key: string]: unknown };
+    event?: { name: string; start: number };
     weather?: {
         city?: string;
         currentTemp: number;

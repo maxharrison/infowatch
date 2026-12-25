@@ -16,7 +16,7 @@ use pebble_sdk::{
     fmt, sys,
 };
 
-use super::{COLOR, EMERY, if_color};
+use super::{COLOR, EMERY, event, if_color};
 use crate::{
     clock, config,
     gfx::{self, Align, Font, Gfx, Overflow},
@@ -45,6 +45,8 @@ const LINE_LABEL_H: i16 = 22;
 /// Offset from the line to the top of a label drawn above it.
 const LINE_LABEL_ABOVE: i16 = -23;
 const NOW_DOT_R: u16 = 5;
+/// Space kept between the event marker and a label moved aside for it.
+const MARKER_GAP: i16 = 5;
 
 const NIGHT_HATCH_SPACING: i16 = if COLOR { 6 } else { 7 };
 const NIGHT_HATCH_COLOR: GColor = if_color(GCOLOR_COBALT_BLUE, GCOLOR_WHITE);
@@ -206,9 +208,9 @@ fn draw_night_boundaries(gfx: &mut Gfx, graph: &Graph, nights: &NightSegments) {
     }
 }
 
-/// y of the precipitation line at column `x`, interpolated between entries
+/// y at column `x` of the line through `points`, interpolated between entries
 /// and clamped to the top of the plot.
-fn precip_top_y(graph: &Graph, points: &[GPoint], x: i16) -> i16 {
+fn line_y(graph: &Graph, points: &[GPoint], x: i16) -> i16 {
     let y = if x <= points[0].x {
         points[0].y
     } else {
@@ -237,7 +239,7 @@ fn draw_night_hatch_over_precip(gfx: &mut Gfx, graph: &Graph, nights: &NightSegm
         if COLOR {
             gfx.set_stroke_color(NIGHT_PRECIP_FILL_COLOR);
             for x in x0..x1 {
-                let y = precip_top_y(graph, precip, x);
+                let y = line_y(graph, precip, x);
                 if y <= bottom {
                     gfx.draw_line(GPoint::new(x, y), GPoint::new(x, bottom));
                 }
@@ -245,7 +247,7 @@ fn draw_night_hatch_over_precip(gfx: &mut Gfx, graph: &Graph, nights: &NightSegm
         }
         gfx.set_stroke_color(NIGHT_HATCH_COLOR_PRECIP);
         for x in x0..x1 {
-            draw_hatch_column(gfx, x, precip_top_y(graph, precip, x), bottom_exclusive);
+            draw_hatch_column(gfx, x, line_y(graph, precip, x), bottom_exclusive);
         }
     }
 }
@@ -256,7 +258,7 @@ fn draw_night_boundaries_over_precip(gfx: &mut Gfx, graph: &Graph, nights: &Nigh
     let bottom = graph.plot.origin.y + graph.plot.size.h - 1;
     for segment in nights.iter() {
         for x in graph.boundary_xs(segment) {
-            gfx.draw_line(GPoint::new(x, precip_top_y(graph, precip, x)), GPoint::new(x, bottom));
+            gfx.draw_line(GPoint::new(x, line_y(graph, precip, x)), GPoint::new(x, bottom));
         }
     }
 }
@@ -411,7 +413,12 @@ fn draw(gfx: &mut Gfx, bounds: GRect, state: &State) {
     gfx.set_stroke_width(1);
     gfx.draw_line(GPoint::new(graph_bounds.origin.x, axis_y), GPoint::new(graph_bounds.origin.x + w, axis_y));
     if EMERY {
-        draw_line_labels(gfx, state, temps, &points_temp[..num_entries], w, axis_y);
+        let line = &points_temp[..num_entries];
+        let marker_x = event::start().filter(|&t| t > graph.start && t < graph.end).map(|t| graph.x_for_time(t));
+        if let Some(x) = marker_x {
+            draw_event_marker(gfx, x, line_y(&graph, line, x));
+        }
+        draw_line_labels(gfx, state, temps, line, w, axis_y, marker_x);
         return;
     }
     gfx.set_fill_color(GCOLOR_BLACK);
@@ -450,9 +457,39 @@ fn draw(gfx: &mut Gfx, bounds: GRect, state: &State) {
     );
 }
 
+/// emery: a dotted line from the top of the graph down to the temperature line.
+fn draw_event_marker(gfx: &mut Gfx, x: i16, bottom: i16) {
+    gfx.set_fill_color(GCOLOR_VIVID_CERULEAN);
+    gfx.fill_round_rect(GRect::new(x - 3, 0, 7, 4), 1);
+    for y in (5..bottom - 3).step_by(4) {
+        gfx.fill_rect(GRect::new(x, y, 1, 2));
+    }
+}
+
+/// Left edge for a label drawn above the line, moved from `left` to the side of
+/// the event marker if they would overlap.
+fn clear_of_marker(left: i16, text: &CString, w: i16, marker_x: Option<i16>) -> i16 {
+    let text_w = label_size(text, LINE_LABEL_FONT).w;
+    match marker_x {
+        Some(x) if x > left - MARKER_GAP && x < left + text_w + MARKER_GAP => {
+            let right_side = x + MARKER_GAP;
+            if right_side + text_w <= w { right_side } else { x - MARKER_GAP - text_w }
+        }
+        _ => left,
+    }
+}
+
 /// emery: a dot and the current temperature at the start of the line, and the
 /// hi and lo above their points.
-fn draw_line_labels(gfx: &mut Gfx, state: &State, temps: &[i16], points: &[GPoint], w: i16, axis_y: i16) {
+fn draw_line_labels(
+    gfx: &mut Gfx,
+    state: &State,
+    temps: &[i16],
+    points: &[GPoint],
+    w: i16,
+    axis_y: i16,
+    marker_x: Option<i16>,
+) {
     gfx.set_text_color(GCOLOR_WHITE);
     let now = points[0];
     gfx.set_fill_color(GCOLOR_WHITE);
@@ -467,7 +504,8 @@ fn draw_line_labels(gfx: &mut Gfx, state: &State, temps: &[i16], points: &[GPoin
         let passed = points.iter().take_while(|p| p.x < LINE_LABEL_W);
         passed.map(|p| p.y).min().unwrap_or(now.y) + LINE_LABEL_ABOVE
     };
-    let now_rect = GRect::new(5, now_y, LINE_LABEL_W, LINE_LABEL_H);
+    let now_x = if below { 5 } else { clear_of_marker(5, &state.current, w, marker_x) };
+    let now_rect = GRect::new(now_x, now_y, LINE_LABEL_W, LINE_LABEL_H);
     gfx.draw_text(&state.current, LINE_LABEL_FONT, now_rect, Overflow::Fill, Align::Left);
 
     let hi = (0..temps.len()).max_by_key(|&i| (temps[i], core::cmp::Reverse(i))).unwrap_or(0);
@@ -478,8 +516,11 @@ fn draw_line_labels(gfx: &mut Gfx, state: &State, temps: &[i16], points: &[GPoin
         if !below && x < LINE_LABEL_W {
             continue;
         }
-        let rect = GRect::new(x, points[i].y + LINE_LABEL_ABOVE, LINE_LABEL_W, LINE_LABEL_H);
-        gfx.draw_text(text, LINE_LABEL_FONT, rect, Overflow::Fill, Align::Center);
+        // Centred in the label's box, then moved off the marker.
+        let text_x = x + (LINE_LABEL_W - label_size(text, LINE_LABEL_FONT).w) / 2;
+        let text_x = clear_of_marker(text_x, text, w, marker_x);
+        let rect = GRect::new(text_x, points[i].y + LINE_LABEL_ABOVE, LINE_LABEL_W, LINE_LABEL_H);
+        gfx.draw_text(text, LINE_LABEL_FONT, rect, Overflow::Fill, Align::Left);
     }
 }
 
