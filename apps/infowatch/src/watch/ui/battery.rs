@@ -75,9 +75,10 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
     let level = state.charge_percent as i16;
     let show_power_icon = state.is_charging || state.is_plugged;
 
-    // The graphic is right-aligned and vertically centred.
+    // The graphic is right-aligned and vertically centred. emery: centred on
+    // the text, which sits above the middle of the row.
     let gfx_x = w - GFX_W;
-    let gfx_y = (h - GFX_H) / 2;
+    let gfx_y = (h - GFX_H) / 2 - if EMERY { 2 } else { 0 };
     let battery_x = gfx_x + POWER_ICON_W + ICON_SPACING;
     let battery_w = (w - battery_x) - NUB_W;
 

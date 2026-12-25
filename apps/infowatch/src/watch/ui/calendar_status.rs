@@ -40,7 +40,8 @@ struct State {
 static STATE: Global<State> = Global::new();
 
 fn icon_y(bounds_h: i16) -> i16 {
-    if EMERY { (bounds_h - ICON_SIZE) / 2 } else { 0 }
+    // emery: centred on the text, which sits above the middle of the row.
+    if EMERY { (bounds_h - ICON_SIZE) / 2 - 2 } else { 0 }
 }
 
 fn show_qt_icon() -> bool {
