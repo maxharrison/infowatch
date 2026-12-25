@@ -129,6 +129,7 @@ Fixtures currently support:
 - `weather.airQuality`: optional air quality index.
 - `weather.startHour`: local hour for the first forecast entry; fixture prep converts it to the runtime forecast timestamp.
 - `weather.temps`: hourly Fahrenheit forecast values.
+- `event`: optional next calendar event, with a `name` and a local `hour` and `minute` on the day of `watch.now`.
 - `weather.precipPct`: hourly precipitation percentages, 0-100.
 - `weather.sunEvents`: the next two sun events as local fields, e.g. `{ "type": "sunset", "dayOffset": 0, "hour": 20, "minute": 10 }`.
 

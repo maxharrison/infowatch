@@ -30,6 +30,37 @@ interface PebbleGlobal {
     ): number;
     openURL(url: string): void;
     getActiveWatchInfo(): unknown;
+    /** Missing before Pebble app 2.0.0. */
+    subscribeToSource?(options: {
+        category: string;
+        item: string;
+        limit?: number;
+        onData: (update: { instances: { instanceId: string; properties: PluginProperties }[] }) => void;
+        onError: (error: { code: string; message: string }) => void;
+    }): { unsubscribe(): void };
+}
+
+interface PluginNumber {
+    value: number;
+    unit?: string;
+}
+
+/** The parts of a plugin property this app reads. Any of them can be missing. */
+interface PluginProperty {
+    numericValue?: PluginNumber;
+    shortText?: { text: string };
+    longText?: { text: string };
+    timestamp?: { value: number };
+    boolean?: { value: boolean };
+    series?: {
+        start?: number;
+        stepSec?: number;
+        numericValue?: { values: (number | null)[]; unit?: string };
+    };
+}
+
+interface PluginProperties {
+    [property: string]: PluginProperty | undefined;
 }
 
 declare const Pebble: PebbleGlobal;
@@ -96,6 +127,7 @@ interface DevConfig {
 interface Fixture {
     name?: string;
     claySettings?: { [key: string]: unknown };
+    event?: { name: string; start: number };
     weather?: {
         city?: string;
         currentTemp: number;

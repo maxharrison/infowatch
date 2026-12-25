@@ -24,11 +24,15 @@ pub(crate) static CONFIG: u32 = 11;
 static UV_INDEX: u32 = 12;
 static HUMIDITY_TREND: u32 = 13;
 static AIR_QUALITY: u32 = 14;
+static EVENT_START: u32 = 15;
+static EVENT_NAME: u32 = 16;
 
 /// Largest number of hourly forecast entries the watch keeps.
 pub const MAX_FORECAST_ENTRIES: usize = 24;
 /// Size of the buffer the city name is read into (including the NUL).
 const CITY_BUFFER_SIZE: usize = 20;
+/// Size of the buffer the event name is read into (including the NUL).
+pub const EVENT_NAME_SIZE: usize = 64;
 
 /// Write first-run defaults for any key that has never been written.
 pub fn init() {
@@ -154,11 +158,33 @@ pub fn humidity_trend(out: &mut [u8]) -> usize {
 
 /// Read the city name into `buffer`, returning it as a C string.
 pub fn city(buffer: &mut [u8; CITY_BUFFER_SIZE]) -> &CStr {
+    read_string(CITY, buffer)
+}
+
+fn read_string(key: u32, buffer: &mut [u8]) -> &CStr {
     // SAFETY: persist_read_string writes at most buffer.len() bytes and
     // always NUL-terminates within that size.
-    unsafe { sys::persist_read_string(CITY, buffer.as_mut_ptr() as *mut c_char, buffer.len()) };
-    buffer[CITY_BUFFER_SIZE - 1] = 0;
+    unsafe { sys::persist_read_string(key, buffer.as_mut_ptr() as *mut c_char, buffer.len()) };
+    if let Some(last) = buffer.last_mut() {
+        *last = 0;
+    }
     CStr::from_bytes_until_nul(buffer).unwrap_or(c"")
+}
+
+/// Start of the next calendar event (0 when there is none).
+pub fn event_start() -> sys::time_t {
+    read_int(&EVENT_START) as sys::time_t
+}
+
+/// Read the next calendar event's name into `buffer`.
+pub fn event_name(buffer: &mut [u8; EVENT_NAME_SIZE]) -> &CStr {
+    read_string(EVENT_NAME, buffer)
+}
+
+pub fn set_event(start: sys::time_t, name: &CStr) {
+    APP.persist.write_int(&EVENT_START, start as i32);
+    // SAFETY: name is NUL-terminated.
+    unsafe { sys::persist_write_string(EVENT_NAME, name.as_ptr()) };
 }
 
 /// The next two sun events, or `None` if fewer than two are stored.

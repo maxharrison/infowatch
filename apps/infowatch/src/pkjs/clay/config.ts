@@ -19,6 +19,17 @@ const clayConfig = [
                 "defaultValue": "Weather"
             },
             {
+                "type": "select",
+                "label": "Provider",
+                "messageKey": "provider",
+                "defaultValue": "pebble",
+                "options": [
+                    { "label": "Pebble app", "value": "pebble" },
+                    { "label": "Weather Underground", "value": "wunderground" },
+                    { "label": "OpenWeatherMap", "value": "openweathermap" }
+                ]
+            },
+            {
                 "type": "input",
                 "label": "Location",
                 "messageKey": "location",
@@ -26,16 +37,6 @@ const clayConfig = [
                 "attributes": {
                     "placeholder": "City or address"
                 }
-            },
-            {
-                "type": "select",
-                "label": "Provider",
-                "messageKey": "provider",
-                "defaultValue": "wunderground",
-                "options": [
-                    { "label": "Weather Underground", "value": "wunderground" },
-                    { "label": "OpenWeatherMap", "value": "openweathermap" }
-                ]
             },
             {
                 "type": "input",
