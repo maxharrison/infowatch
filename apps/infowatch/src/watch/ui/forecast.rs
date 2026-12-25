@@ -1,6 +1,7 @@
 //! 24-hour forecast graph: temperature (red), precipitation probability
 //! (filled blue), humidity (green), optional night shading, hour labels and
-//! the hi/lo temperature labels on the left axis.
+//! the hi/lo temperature labels on the left axis, with the current
+//! temperature (bold) centred vertically between them.
 
 use alloc::ffi::CString;
 
@@ -25,6 +26,7 @@ const LEFT_AXIS_LABEL_STRIP_MIN_W: i16 = 15;
 const LEFT_AXIS_LABEL_TO_GRAPH_GAP: i16 = 2;
 const TEMP_LABEL_PAD: i16 = 2;
 const TEMP_LABEL_FONT: Font = Font::Gothic18;
+const CURRENT_TEMP_FONT: Font = Font::Gothic18Bold;
 const BOTTOM_AXIS_FONT_OFFSET: i16 = 4; // whitespace at the top of the font
 const BOTTOM_AXIS_H: i16 = 10; // height of the hour-label axis
 const MARGIN_TEMP_H: i16 = 7; // margins above/below the temperature plot
@@ -50,6 +52,7 @@ struct State {
     layer: Layer,
     hi: CString,
     lo: CString,
+    current: CString,
     /// Width of the hi/lo label strip, and the graph's left inset after it.
     label_strip_w: i16,
     axis_left_w: i16,
@@ -248,8 +251,12 @@ fn draw_night_boundaries_over_precip(gfx: &mut Gfx, graph: &Graph, nights: &Nigh
     }
 }
 
+fn label_size(text: &CString, font: Font) -> GSize {
+    gfx::text_size(text, font, GRect::new(0, 0, 200, 40), Overflow::Fill, Align::Right)
+}
+
 fn temp_label_size(text: &CString) -> GSize {
-    gfx::text_size(text, TEMP_LABEL_FONT, GRect::new(0, 0, 200, 40), Overflow::Fill, Align::Right)
+    label_size(text, TEMP_LABEL_FONT)
 }
 
 fn hour_label(hour: i32) -> CString {
@@ -417,13 +424,29 @@ fn draw(gfx: &mut Gfx, bounds: GRect, state: &State) {
         Overflow::Fill,
         Align::Right,
     );
+
+    // Current temperature, centred halfway between the hi and lo labels.
+    let current_size = label_size(&state.current, CURRENT_TEMP_FONT);
+    let middle = (hi_y + hi_size.h / 2 + lo_y + lo_size.h / 2) / 2;
+    gfx.draw_text(
+        &state.current,
+        CURRENT_TEMP_FONT,
+        GRect::new(0, middle - current_size.h / 2, state.label_strip_w, current_size.h),
+        Overflow::Fill,
+        Align::Right,
+    );
 }
 
 /// Format the hi/lo labels and size the left strip to fit them.
 fn refresh_labels(state: &mut State) {
     state.hi = CString::new(fmt!("{}", config::localize_temp(storage::temp_hi()))).unwrap_or_default();
     state.lo = CString::new(fmt!("{}", config::localize_temp(storage::temp_lo()))).unwrap_or_default();
-    let content_w = temp_label_size(&state.hi).w.max(temp_label_size(&state.lo).w) + TEMP_LABEL_PAD;
+    state.current = CString::new(fmt!("{}", config::localize_temp(storage::current_temp()))).unwrap_or_default();
+    let content_w = temp_label_size(&state.hi)
+        .w
+        .max(temp_label_size(&state.lo).w)
+        .max(label_size(&state.current, CURRENT_TEMP_FONT).w)
+        + TEMP_LABEL_PAD;
     state.label_strip_w = content_w.max(LEFT_AXIS_LABEL_STRIP_MIN_W);
     state.axis_left_w = state.label_strip_w + LEFT_AXIS_LABEL_TO_GRAPH_GAP;
 }
@@ -434,6 +457,7 @@ pub fn create(frame: GRect) -> Layer {
         layer: layer.clone(),
         hi: CString::default(),
         lo: CString::default(),
+        current: CString::default(),
         label_strip_w: LEFT_AXIS_LABEL_STRIP_MIN_W,
         axis_left_w: LEFT_AXIS_LABEL_STRIP_MIN_W + LEFT_AXIS_LABEL_TO_GRAPH_GAP,
     };

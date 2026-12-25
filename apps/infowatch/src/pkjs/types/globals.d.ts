@@ -98,6 +98,7 @@ interface Fixture {
         city?: string;
         currentTemp: number;
         uv?: number;
+        airQuality?: number;
         startEpoch: number;
         temps?: number[];
         precipPct?: number[];

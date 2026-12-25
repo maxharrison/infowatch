@@ -1,5 +1,6 @@
-//! Weather status row: current temperature, UV index, city name and the next
-//! sunrise/sunset time with an up/down arrow.
+//! Weather status row: UV index, air quality index, city name and the next
+//! sunrise/sunset time with an up/down arrow. (The current temperature is
+//! drawn in the forecast graph's label strip, between the hi and lo.)
 
 use alloc::ffi::CString;
 
@@ -25,8 +26,7 @@ const MARGIN: i16 = 2;
 // emery: larger text and arrow.
 const CITY_FONT: Font = if EMERY { Font::Gothic18 } else { Font::Gothic14 };
 const SUN_EVENT_FONT: Font = if EMERY { Font::Gothic18 } else { Font::Gothic14 };
-const TEMP_FONT: Font = Font::Gothic18;
-/// Vertical offset that lines the city/UV/sun text up with the temperature.
+/// Vertical offset that lines the row's text up.
 const SMALL_TEXT_Y: i16 = if EMERY { -FONT_18_OFFSET } else { -FONT_14_OFFSET };
 const ARROW_H: i16 = if EMERY { 10 } else { 8 };
 const ARROW_HEAD_H: i16 = if EMERY { 4 } else { 3 };
@@ -70,14 +70,14 @@ impl Text {
 struct State {
     layer: Layer,
     width: i16,
-    current_temp: Text,
+    uv: Text,
+    air_quality: Text,
     city: Text,
     sun_event: Text,
-    uv: Text,
-    /// Space each item took at the last refresh, for laying out the city.
-    frame_curr_temp: GRect,
+    /// x just past the UV and air quality readings, for laying out the city.
+    readings_right: i16,
+    /// Space the sun event took at the last refresh.
     frame_sun_event: GRect,
-    frame_uv: GRect,
 }
 
 static STATE: Global<State> = Global::new();
@@ -101,7 +101,8 @@ pub fn create(frame: GRect) -> Layer {
     let mut state = State {
         layer: layer.clone(),
         width: w,
-        current_temp: Text::new(GRect::new(MARGIN, -FONT_18_OFFSET, 40, 25), TextAlignment::Left, TEMP_FONT),
+        uv: Text::new(GRect::new(MARGIN, SMALL_TEXT_Y, 40, 25), TextAlignment::Left, CITY_FONT),
+        air_quality: Text::new(GRect::new(MARGIN, SMALL_TEXT_Y, 40, 25), TextAlignment::Left, CITY_FONT),
         city: Text::new(
             GRect::new(w / 2 - CITY_INIT_WIDTH / 2, -FONT_14_OFFSET, CITY_INIT_WIDTH, 25),
             TextAlignment::Center,
@@ -112,15 +113,13 @@ pub fn create(frame: GRect) -> Layer {
             TextAlignment::Left,
             SUN_EVENT_FONT,
         ),
-        uv: Text::new(GRect::new(MARGIN, -FONT_14_OFFSET, 40, 25), TextAlignment::Left, CITY_FONT),
-        frame_curr_temp: GRect::new(0, 0, 0, 0),
+        readings_right: 0,
         frame_sun_event: GRect::new(0, 0, 0, 0),
-        frame_uv: GRect::new(0, 0, 0, 0),
     };
     refresh_texts(&mut state);
     layer.add_child(&mut state.city.layer);
-    layer.add_child(&mut state.current_temp.layer);
     layer.add_child(&mut state.uv.layer);
+    layer.add_child(&mut state.air_quality.layer);
     layer.add_child(&mut state.sun_event.layer);
     STATE.set(state);
     crate::mem_log!("after_weather_status_layer_create");
@@ -131,32 +130,25 @@ fn measure(text: &CString, font: Font, w: i16, h: i16, align: Align) -> pebble_s
     gfx::text_size(text, font, GRect::new(0, 0, w, h), Overflow::WordWrap, align)
 }
 
-fn refresh_current_temp(state: &mut State) {
-    let text = CString::new(fmt!("• {}", config::localize_temp(storage::current_temp()))).unwrap_or_default();
-    // Measured in a big box so nothing is clipped, then shrunk to fit.
-    let size = measure(&text, TEMP_FONT, 100, 100, Align::Left);
-    state.current_temp.layer.set_text(text);
-    state.current_temp.set_frame(GRect::new(MARGIN, -FONT_18_OFFSET, size.w, size.h));
-    state.frame_curr_temp = GRect::new(0, -FONT_18_OFFSET, size.w + MARGIN, size.h);
+/// A reading such as "UV3" placed at `left`; hidden (taking no space) when
+/// the phone supplied none (stored value < 0). Returns its right edge.
+fn place_reading(text: &mut Text, label: &str, value: i32, left: i16) -> i16 {
+    let show = value >= 0;
+    text.layer.set_hidden(!show);
+    if !show {
+        return left;
+    }
+    let content = CString::new(fmt!("{}{}", label, value)).unwrap_or_default();
+    let size = measure(&content, CITY_FONT, 60, 30, Align::Left);
+    text.layer.set_text(content);
+    text.set_frame(GRect::new(left + MARGIN, SMALL_TEXT_Y, size.w, size.h));
+    left + MARGIN + size.w
 }
 
-/// UV reading just right of the temperature; hidden (taking no space) when
-/// the provider supplied none (stored value < 0).
-fn refresh_uv(state: &mut State) {
-    let uv = storage::uv_index();
-    let show = uv >= 0;
-    state.uv.layer.set_hidden(!show);
-    let temp_right = state.frame_curr_temp.origin.x + state.frame_curr_temp.size.w;
-    if !show {
-        state.frame_uv = GRect::new(temp_right, 0, 0, 0);
-        return;
-    }
-    let text = CString::new(fmt!("UV{}", uv)).unwrap_or_default();
-    let size = measure(&text, CITY_FONT, 60, 30, Align::Left);
-    state.uv.layer.set_text(text);
-    let frame = GRect::new(temp_right + MARGIN, SMALL_TEXT_Y, size.w, size.h);
-    state.uv.set_frame(frame);
-    state.frame_uv = frame;
+/// UV and air quality readings, left to right from the row's left edge.
+fn refresh_readings(state: &mut State) {
+    let right = place_reading(&mut state.uv, "UV", storage::uv_index(), 0);
+    state.readings_right = place_reading(&mut state.air_quality, "AQ", storage::air_quality(), right);
 }
 
 fn refresh_sun_event(state: &mut State) {
@@ -176,18 +168,14 @@ fn refresh_city(state: &mut State) {
     let size = measure(&text, CITY_FONT, state.city.frame.size.w, state.city.frame.size.h, Align::Center);
     state.city.layer.set_text(text);
 
-    let temp_right = state.frame_curr_temp.origin.x + state.frame_curr_temp.size.w;
-    let uv_extent =
-        if state.frame_uv.size.w > 0 { state.frame_uv.origin.x + state.frame_uv.size.w - temp_right } else { 0 };
-    let x = temp_right + uv_extent + MARGIN * 2;
+    let x = state.readings_right + MARGIN * 2;
     let offset = if EMERY { FONT_18_OFFSET } else { FONT_14_OFFSET };
-    let w = state.width - state.frame_curr_temp.size.w - uv_extent - state.frame_sun_event.size.w - MARGIN * 4;
+    let w = state.frame_sun_event.origin.x - x - MARGIN * 2;
     state.city.set_frame(GRect::new(x, -offset, w, size.h + offset));
 }
 
 fn refresh_texts(state: &mut State) {
-    refresh_current_temp(state);
-    refresh_uv(state);
+    refresh_readings(state);
     refresh_sun_event(state);
     refresh_city(state);
 }

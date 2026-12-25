@@ -88,7 +88,8 @@
       "CLAY_DAY_NIGHT_SHADING",
       "CLAY_SECOND_CITY_ENABLED",
       "CLAY_SECOND_CITY_OFFSET",
-      "CLAY_SECOND_CITY_LABEL"
+      "CLAY_SECOND_CITY_LABEL",
+      "AIR_QUALITY"
     ]
   },
   "devDependencies": {

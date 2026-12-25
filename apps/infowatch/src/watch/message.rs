@@ -127,6 +127,8 @@ fn receive_weather(dict: &DictionaryView) -> bool {
     storage::set_current_temp(current_temp);
     // UV is optional; missing or -1 means "unknown".
     storage::set_uv_index(int(dict.get(keys::UV_INDEX)).unwrap_or(-1));
+    // Air quality is optional too, with the same "unknown" value.
+    storage::set_air_quality(int(dict.get(keys::AIR_QUALITY)).unwrap_or(-1));
     storage::set_sun_event_start_type(sun_events[0] as i32);
     storage::set_sun_event_times([
         i32::from_le_bytes([sun_events[1], sun_events[2], sun_events[3], sun_events[4]]) as sys::time_t,

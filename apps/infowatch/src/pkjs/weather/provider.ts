@@ -2,6 +2,7 @@ import SunCalc = require('suncalc');
 import storageKeys = require('../storage-keys');
 
 const XHR_TIMEOUT_MS = 5000;
+const AIR_QUALITY_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
 const GPS_CACHE_KEY = 'gpsCache';
 const GPS_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const GEOCODE_CACHE_KEY = storageKeys.GEOCODE_CACHE_KEY;
@@ -249,6 +250,8 @@ class WeatherProvider {
     startTime?: number;
     currentTemp?: number;
     uvIndex?: number;
+    /** Current air quality index (US AQI in the US, European AQI elsewhere). */
+    airQuality?: number;
     cityName?: string;
     sunEvents?: SunEvent[];
 
@@ -373,6 +376,48 @@ class WeatherProvider {
             function(error) {
                 console.log('[!] Reverse geocode failed: ' + JSON.stringify(error));
                 onFailure(failure('reverse_geocode', error.code));
+            }
+        );
+    }
+
+    /**
+     * Look up the current air quality index from Open-Meteo, which needs no
+     * API key and works whichever weather provider is selected. The US AQI
+     * (0-500) is used in the US, the European AQI (0-100+) elsewhere. Air
+     * quality is optional: on any failure the callback gets undefined and
+     * the watch hides the reading.
+     *
+     * @param lat Latitude.
+     * @param lon Longitude.
+     * @param callback Receives the index, or undefined when unavailable.
+     */
+    withAirQuality(lat: Coordinate, lon: Coordinate, callback: (airQuality: number | undefined) => void): void {
+        const field = this.countryCode === 'USA' || this.countryCode === 'US' ? 'us_aqi' : 'european_aqi';
+        const url = AIR_QUALITY_URL + '?latitude=' + lat + '&longitude=' + lon + '&current=' + field;
+
+        request(
+            url,
+            'GET',
+            function(response) {
+                let value: unknown;
+                try {
+                    const body: { current?: { [field: string]: unknown } } = JSON.parse(response);
+                    value = body.current ? body.current[field] : undefined;
+                }
+                catch (ex) {
+                    value = undefined;
+                }
+                if (typeof value === 'number' && isFinite(value)) {
+                    console.log('Air quality (' + field + '): ' + value);
+                    callback(value);
+                    return;
+                }
+                console.log('[!] Air quality missing from response');
+                callback(undefined);
+            },
+            function(error) {
+                console.log('[!] Air quality lookup failed: ' + JSON.stringify(error));
+                callback(undefined);
             }
         );
     }
@@ -602,29 +647,32 @@ class WeatherProvider {
                 provider.countryCode = countryCode;
                 provider.withSunEvents(lat, lon, function(sunEvents) {
                     provider.withProviderData(lat, lon, force, function() {
-                        // if the provider contains valid weather details,
-                        // then we can safely call getPayload()
-                        if (provider.hasValidData()) {
-                            console.log('Lets get the payload for ' + cityName);
-                            // Send to Pebble
-                            provider.cityName = cityName;
-                            provider.sunEvents = sunEvents;
-                            Pebble.sendAppMessage(
-                                provider.getPayload(),
-                                function() {
-                                    console.log('Weather info sent to Pebble successfully!');
-                                    onSuccess();
-                                },
-                                function() {
-                                    console.log('Error sending weather info to Pebble!');
-                                    onFailure(failure('app_message', 'nack'));
-                                }
-                            );
-                        }
-                        else {
-                            console.log('Fetch cancelled: insufficient data.');
-                            onFailure(failure('provider_data', 'invalid_data'));
-                        }
+                        provider.withAirQuality(lat, lon, function(airQuality) {
+                            provider.airQuality = airQuality;
+                            // if the provider contains valid weather details,
+                            // then we can safely call getPayload()
+                            if (provider.hasValidData()) {
+                                console.log('Lets get the payload for ' + cityName);
+                                // Send to Pebble
+                                provider.cityName = cityName;
+                                provider.sunEvents = sunEvents;
+                                Pebble.sendAppMessage(
+                                    provider.getPayload(),
+                                    function() {
+                                        console.log('Weather info sent to Pebble successfully!');
+                                        onSuccess();
+                                    },
+                                    function() {
+                                        console.log('Error sending weather info to Pebble!');
+                                        onFailure(failure('app_message', 'nack'));
+                                    }
+                                );
+                            }
+                            else {
+                                console.log('Fetch cancelled: insufficient data.');
+                                onFailure(failure('provider_data', 'invalid_data'));
+                            }
+                        });
                     }, function(providerFailure) {
                         onFailure(providerFailure || failure('provider_data', 'unknown_error'));
                     });
@@ -715,6 +763,9 @@ class WeatherProvider {
             // UV index, rounded to a whole number. -1 signals "unknown" so the
             // watch can hide it when a provider does not supply UV data.
             UV_INDEX: (typeof this.uvIndex === 'number' && isFinite(this.uvIndex)) ? Math.round(this.uvIndex) : -1,
+            // Air quality index, rounded; -1 when unavailable, like UV_INDEX.
+            AIR_QUALITY: (typeof this.airQuality === 'number' && isFinite(this.airQuality))
+                ? Math.round(this.airQuality) : -1,
             // The first byte determines whether the list of events starts on a sunrise (0) or sunset (1)
             SUN_EVENTS: [sunEvents[0].type === 'sunrise' ? 0 : 1].concat(sunEventsByteArray)
         };
