@@ -246,6 +246,7 @@ class WeatherProvider {
     // Filled by withProviderData before getPayload() runs.
     tempTrend?: number[];
     precipTrend?: number[];
+    /** Optional: not every provider has it. */
     humidityTrend?: number[];
     startTime?: number;
     currentTemp?: number;
@@ -693,11 +694,10 @@ class WeatherProvider {
      * @returns True when getPayload() can run.
      */
     hasValidData(): boolean {
-        if (this.tempTrend !== undefined && this.precipTrend !== undefined && this.humidityTrend !== undefined
+        if (this.tempTrend !== undefined && this.precipTrend !== undefined
             && this.startTime !== undefined && this.currentTemp !== undefined) {
             // trends are filled with enough data
-            if (this.tempTrend.length >= this.numEntries && this.precipTrend.length >= this.numEntries
-                && this.humidityTrend.length >= this.numEntries) {
+            if (this.tempTrend.length >= this.numEntries && this.precipTrend.length >= this.numEntries) {
                 console.log('Data from ' + this.name + ' is good, ready to fetch.');
                 return true;
             }
@@ -709,9 +709,6 @@ class WeatherProvider {
         }
         if (this.precipTrend === undefined) {
             console.log('Precipitation trend array was not set properly');
-        }
-        if (this.humidityTrend === undefined) {
-            console.log('Humidity trend array was not set properly');
         }
         if (this.startTime === undefined) {
             console.log('Start time value was not set properly');
@@ -732,7 +729,6 @@ class WeatherProvider {
     getPayload(): AppMessagePayload {
         const tempTrend = this.tempTrend as number[];
         const precipTrend = this.precipTrend as number[];
-        const humidityTrend = this.humidityTrend as number[];
         const sunEvents = this.sunEvents as SunEvent[];
 
         // Get the rounded (integer) temperatures for those hours
@@ -743,7 +739,7 @@ class WeatherProvider {
             return Math.round(probability * 100);
         });
         // Humidity is already a [0,100] percentage from the providers, unlike precipTrend's [0,1] fraction.
-        const humidities = humidityTrend.slice(0, this.numEntries).map(function(percent) {
+        const humidities = (this.humidityTrend || []).slice(0, this.numEntries).map(function(percent) {
             return Math.round(percent);
         });
         const tempsIntView = new Int16Array(temps);
@@ -752,10 +748,9 @@ class WeatherProvider {
             return sunEvent.date.getTime() / 1000; // Seconds since epoch
         }));
         const sunEventsByteArray: number[] = Array.prototype.slice.call(new Uint8Array(sunEventsIntView.buffer));
-        return {
+        const payload: AppMessagePayload = {
             TEMP_TREND_INT16: tempsByteArray,
             PRECIP_TREND_UINT8: precips, // Holds values within [0,100]
-            HUMIDITY_TREND_UINT8: humidities, // Holds values within [0,100]
             FORECAST_START: this.startTime as number,
             NUM_ENTRIES: this.numEntries,
             CURRENT_TEMP: Math.round(this.currentTemp as number),
@@ -769,6 +764,10 @@ class WeatherProvider {
             // The first byte determines whether the list of events starts on a sunrise (0) or sunset (1)
             SUN_EVENTS: [sunEvents[0].type === 'sunrise' ? 0 : 1].concat(sunEventsByteArray)
         };
+        if (humidities.length > 0) {
+            payload.HUMIDITY_TREND_UINT8 = humidities; // Holds values within [0,100]
+        }
+        return payload;
     }
 }
 
