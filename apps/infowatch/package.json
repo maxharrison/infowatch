@@ -58,9 +58,65 @@
         }
       ]
     },
+    "manifestVersion": 2,
+    "usesPermissions": [
+      {
+        "name": "Location",
+        "reason": "To show the forecast where you are",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "www.wunderground.com",
+            "api.weather.com"
+          ]
+        },
+        "reason": "To get the forecast from Weather Underground",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "geocode.arcgis.com",
+            "us1.locationiq.com"
+          ]
+        },
+        "reason": "To find the name or position of your location",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "air-quality-api.open-meteo.com"
+          ]
+        },
+        "reason": "To show the air quality",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "api.openweathermap.org"
+          ]
+        },
+        "reason": "To get the forecast if you choose OpenWeatherMap",
+        "required": false
+      },
+      {
+        "name": "Health",
+        "reason": "To show your heart rate",
+        "required": false
+      }
+    ],
     "capabilities": [
       "location",
-      "configurable"
+      "configurable",
+      "health"
     ],
     "messageKeys": [
       "TEMP_TREND_INT16",

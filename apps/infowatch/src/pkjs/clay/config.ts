@@ -41,7 +41,7 @@ const clayConfig = [
                 "type": "input",
                 "label": "API key",
                 "messageKey": "owmApiKey",
-                "description": "<a href='https://openweathermap.org/'>Get an OpenWeatherMap key</a>"
+                "description": "Get a key at openweathermap.org."
             },
             {
                 "type": "toggle",
@@ -174,7 +174,7 @@ const clayConfig = [
     },
     {
         "type": "text",
-        "defaultValue": "v" + meta.version + " · <a href=\"https://github.com/maxharrison/pebble\">GitHub</a>"
+        "defaultValue": "v" + meta.version + " · github.com/maxharrison/pebble"
     }
 ];
 

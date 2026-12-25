@@ -14,7 +14,7 @@ Expected environment (provisioned before the session starts):
 
 - `arm-none-eabi-gcc` + binutils + newlib via apt. The Pebble SDK does **not** bundle its own ARM toolchain — it shells out to this system one, so it must be present.
 - `pebble-tool` installed via **pipx** (`pipx install pebble-tool==5.0.38`). Install it with pipx, **not** system `pip` — system pip fails building the `pyqrcode` dependency against Debian's patched setuptools.
-- The pinned Pebble SDK pre-downloaded: `yes | pebble sdk install 4.17` (the version in `pebble-sdk-version`).
+- The pinned Pebble SDK pre-downloaded: `yes | pebble sdk install 4.44` (the version in `pebble-sdk-version`).
 - Rust via **rustup** (`curl https://sh.rustup.rs -sSf | sh -s -- -y --profile minimal`), with `~/.cargo/bin` on `PATH`. `rust-toolchain.toml` makes rustup fetch the stable toolchain and the Pebble targets on first build. Building `pebble-sdk` runs bindgen, so the host also needs a C compiler and libclang.
 - Node.js + `npm install` (TypeScript and SWC for PebbleKit JS).
 

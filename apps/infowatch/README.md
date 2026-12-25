@@ -19,6 +19,7 @@ Open source revival of the beloved ForecasWatch watchface. This includes support
 * 24 hour weather forecast (updates every 30 minutes)
 * Current UV index
 * Current air quality index (US AQI in the US, European AQI elsewhere, from [Open-Meteo](https://open-meteo.com/))
+* Heart rate
 * Bluetooth connection indicator
 * Vibrate on disconnect
 * Quiet time indicator

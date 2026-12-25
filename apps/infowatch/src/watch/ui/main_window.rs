@@ -223,5 +223,7 @@ fn minute_tick() {
         calendar_status::refresh();
     }
     calendar_status::refresh_icons();
+    // The heart rate comes from the watch, so it changes between fetches.
+    weather_status::refresh();
     loading::refresh();
 }
