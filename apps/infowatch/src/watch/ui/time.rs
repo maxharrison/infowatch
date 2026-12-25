@@ -8,16 +8,13 @@ use pebble_sdk::{
 
 use super::{EMERY, if_color, second_city};
 use crate::{
-    clock,
-    config::{self, TimeFont},
+    clock, config,
     gfx::{self, Align, Overflow},
     global::Global,
 };
 
 /// Approximate blank space above the digits in the time fonts.
-const MARGIN_TOP: i16 = 14;
-/// emery: extra upward nudge for LECO to keep it optically centred.
-const MARGIN_TOP_LECO: i16 = 2;
+const MARGIN_TOP: i16 = if EMERY { 13 } else { 14 };
 
 /// Gap between the second city and the clock.
 const SECOND_CITY_GAP: i16 = 12;
@@ -44,7 +41,6 @@ pub fn create(frame: GRect) -> Layer {
 
 /// Update the time text and re-centre it.
 pub fn tick() {
-    let config = config::get();
     let time = config::format_time(&clock::localtime());
     let font = config::time_font();
     STATE.with(|state| {
@@ -64,10 +60,7 @@ pub fn tick() {
         let second_city_w = second_city::width().map_or(0, |w| w + SECOND_CITY_GAP);
         let left = ((bounds.size.w - second_city_w - size.w) / 2).max(0);
         let text_h = size.h - MARGIN_TOP;
-        let mut text_top = -MARGIN_TOP + (bounds.size.h / 2 - text_h / 2);
-        if EMERY && config.time_font == TimeFont::Leco {
-            text_top -= MARGIN_TOP_LECO;
-        }
+        let text_top = -MARGIN_TOP + (bounds.size.h / 2 - text_h / 2);
         // A very long label gets covered rather than pushing the clock off screen.
         let clock_x = (left + second_city_w).min(bounds.size.w - size.w);
         state.text.set_frame(GRect::new(clock_x, text_top, size.w, size.h));

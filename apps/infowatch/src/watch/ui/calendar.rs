@@ -1,12 +1,12 @@
 //! One-week calendar strip with today's date highlighted. emery: with the
-//! weekday letter above each date.
+//! weekday letter above each date, and today as the only colour.
 
 use alloc::ffi::CString;
 use core::ffi::CStr;
 
 use pebble_sdk::{
     GColor, GRect, Layer,
-    color::{GCOLOR_BLACK, GCOLOR_LIGHT_GRAY, GCOLOR_WHITE},
+    color::{GCOLOR_BLACK, GCOLOR_VIVID_CERULEAN, GCOLOR_WHITE},
     fmt, sys,
 };
 
@@ -74,6 +74,7 @@ fn relative_tm(days: i32) -> sys::tm {
 fn date_color(tm: &sys::tm) -> GColor {
     let config = config::get();
     match tm.tm_wday {
+        _ if EMERY => GCOLOR_WHITE,
         0 if COLOR => config.color_sunday,
         6 if COLOR => config.color_saturday,
         _ => GCOLOR_WHITE,
@@ -82,6 +83,9 @@ fn date_color(tm: &sys::tm) -> GColor {
 
 /// The configured highlight, or the date's own colour when set to black.
 fn today_color() -> GColor {
+    if EMERY {
+        return GCOLOR_VIVID_CERULEAN;
+    }
     if !COLOR {
         return GCOLOR_WHITE;
     }
@@ -109,9 +113,6 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
         gfx.draw_text(&text, font, text_rect(cell, &text, font), Overflow::Fill, Align::Center);
 
         if EMERY {
-            if !is_today && color == GCOLOR_WHITE {
-                gfx.set_text_color(GCOLOR_LIGHT_GRAY);
-            }
             gfx.draw_text(
                 WEEKDAYS[(i % DAYS_PER_WEEK) as usize],
                 Font::Gothic14,

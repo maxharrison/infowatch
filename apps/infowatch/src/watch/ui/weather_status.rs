@@ -7,7 +7,7 @@ use alloc::ffi::CString;
 
 use pebble_sdk::{
     GPoint, GRect, Layer, TextAlignment, TextLayer,
-    color::{GCOLOR_CHROME_YELLOW, GCOLOR_CLEAR, GCOLOR_ORANGE, GCOLOR_PICTON_BLUE, GCOLOR_WHITE},
+    color::{GCOLOR_CHROME_YELLOW, GCOLOR_CLEAR, GCOLOR_VIVID_CERULEAN, GCOLOR_WHITE},
     fmt, sys,
 };
 
@@ -25,8 +25,8 @@ const CITY_INIT_WIDTH: i16 = 100;
 const MARGIN: i16 = 2;
 
 // emery: larger text and arrow.
-const CITY_FONT: Font = if EMERY { Font::Gothic18 } else { Font::Gothic14 };
-const SUN_EVENT_FONT: Font = if EMERY { Font::Gothic18 } else { Font::Gothic14 };
+const CITY_FONT: Font = if EMERY { Font::Gothic18Bold } else { Font::Gothic14 };
+const SUN_EVENT_FONT: Font = if EMERY { Font::Gothic18Bold } else { Font::Gothic14 };
 /// Vertical offset that lines the row's text up.
 const SMALL_TEXT_Y: i16 = if EMERY { -FONT_18_OFFSET } else { -FONT_14_OFFSET };
 const ARROW_H: i16 = if EMERY { 10 } else { 8 };
@@ -101,8 +101,8 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
     if EMERY {
         STATE.with(|s| {
             for (text, value, color) in [
-                (&s.uv, storage::uv_index(), GCOLOR_ORANGE),
-                (&s.air_quality, storage::air_quality(), GCOLOR_PICTON_BLUE),
+                (&s.uv, storage::uv_index(), GCOLOR_CHROME_YELLOW),
+                (&s.air_quality, storage::air_quality(), GCOLOR_VIVID_CERULEAN),
             ] {
                 if value >= 0 {
                     gfx.set_fill_color(color);

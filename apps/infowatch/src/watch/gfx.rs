@@ -14,13 +14,13 @@ use pebble_sdk::{GColor, GPoint, GRect, GSize, Layer, SystemFont, color::GCOLOR_
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Font {
     Gothic14,
+    Gothic14Bold,
     Gothic18,
     Gothic18Bold,
     Gothic24,
     Gothic24Bold,
     RobotoBoldSubset49,
     Leco42Numbers,
-    Leco60NumbersAmPm,
     Bitham42MediumNumbers,
 }
 
@@ -28,13 +28,13 @@ impl Font {
     fn key(self) -> &'static [u8] {
         match self {
             Self::Gothic14 => sys::FONT_KEY_GOTHIC_14,
+            Self::Gothic14Bold => sys::FONT_KEY_GOTHIC_14_BOLD,
             Self::Gothic18 => sys::FONT_KEY_GOTHIC_18,
             Self::Gothic18Bold => sys::FONT_KEY_GOTHIC_18_BOLD,
             Self::Gothic24 => sys::FONT_KEY_GOTHIC_24,
             Self::Gothic24Bold => sys::FONT_KEY_GOTHIC_24_BOLD,
             Self::RobotoBoldSubset49 => sys::FONT_KEY_ROBOTO_BOLD_SUBSET_49,
             Self::Leco42Numbers => sys::FONT_KEY_LECO_42_NUMBERS,
-            Self::Leco60NumbersAmPm => sys::FONT_KEY_LECO_60_NUMBERS_AM_PM,
             Self::Bitham42MediumNumbers => sys::FONT_KEY_BITHAM_42_MEDIUM_NUMBERS,
         }
     }
@@ -50,13 +50,13 @@ impl Font {
     pub fn system(self) -> SystemFont {
         match self {
             Self::Gothic14 => SystemFont::Gothic14,
+            Self::Gothic14Bold => SystemFont::Gothic14Bold,
             Self::Gothic18 => SystemFont::Gothic18,
             Self::Gothic18Bold => SystemFont::Gothic18Bold,
             Self::Gothic24 => SystemFont::Gothic24,
             Self::Gothic24Bold => SystemFont::Gothic24Bold,
             Self::RobotoBoldSubset49 => SystemFont::RobotoBoldSubset49,
             Self::Leco42Numbers => SystemFont::Leco42Numbers,
-            Self::Leco60NumbersAmPm => SystemFont::Leco60NumbersAmPm,
             Self::Bitham42MediumNumbers => SystemFont::Bitham42MediumNumbers,
         }
     }

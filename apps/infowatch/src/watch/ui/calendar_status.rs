@@ -6,7 +6,7 @@ use alloc::{boxed::Box, ffi::CString};
 
 use pebble_sdk::{
     APP, GRect, Layer,
-    color::{GCOLOR_LIGHT_GRAY, GCOLOR_PICTON_BLUE, GCOLOR_RED, GCOLOR_WHITE},
+    color::{GCOLOR_PICTON_BLUE, GCOLOR_RED, GCOLOR_WHITE},
     fmt, sys,
 };
 
@@ -22,7 +22,7 @@ const PADDING: i16 = 4;
 const MONTH_FONT_OFFSET: i16 = 7;
 const ICON_SIZE: i16 = 10;
 const DATE_FONT: Font = if EMERY { Font::Gothic18Bold } else { Font::Gothic18 };
-const CITY_FONT: Font = Font::Gothic18;
+const CITY_FONT: Font = Font::Gothic18Bold;
 /// emery: top of the row's text, lined up with the icons.
 const EMERY_TEXT_Y: i16 = -4;
 /// Total width of the battery widget, including its percentage.
@@ -99,7 +99,6 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
         if EMERY && loading::has_valid_data() {
             let mut buffer = [0u8; 20];
             let city_w = bounds.size.w - BATTERY_W - PADDING - icon_x;
-            gfx.set_text_color(GCOLOR_LIGHT_GRAY);
             gfx.draw_text(
                 storage::city(&mut buffer),
                 CITY_FONT,
