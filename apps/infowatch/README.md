@@ -13,7 +13,7 @@ Open source revival of the beloved ForecasWatch watchface. This includes support
 ## Features
 
 * Current time
-* Second city time (a configurable timezone shown below the main clock)
+* Second city time (shown beside the main clock, adjusted for daylight saving)
 * Battery indicator
 * Current week calendar (single row)
 * 24 hour weather forecast (updates every 30 minutes)

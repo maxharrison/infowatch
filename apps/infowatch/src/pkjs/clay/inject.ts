@@ -15,7 +15,14 @@ type ClayItem = any;
 /** Clay's config page API (`this` inside the custom function). */
 interface ClayConfigApi {
     EVENTS: { AFTER_BUILD: string };
-    meta: { userData: { lastFetchSuccess?: string | null; lastFetchAttempt?: string | null } };
+    meta: {
+        userData: {
+            lastFetchSuccess?: string | null;
+            lastFetchAttempt?: string | null;
+            /** Suggested label for each city, by time zone. */
+            cityLabels: { [zone: string]: string };
+        };
+    };
     on(event: string, handler: () => void): void;
     getItemByMessageKey(messageKey: string): ClayItem;
     serialize(): unknown;
@@ -73,6 +80,38 @@ const customClay = function (this: ClayConfigApi, minified: { $: ClayItem }) {
                 clayOwmApiKey.hide();
             }
             console.log('Provider set to ' + this.get());
+        });
+
+        // Show only the second city options that apply
+        var claySecondCityEnabled = clayConfig.getItemByMessageKey('secondCityEnabled');
+        var claySecondCity = clayConfig.getItemByMessageKey('secondCity');
+        var clayOffset = clayConfig.getItemByMessageKey('secondCityOffset');
+        var clayLabel = clayConfig.getItemByMessageKey('secondCityLabel');
+
+        function setVisible(item: ClayItem, visible: boolean) {
+            if (visible) {
+                item.show();
+            }
+            else {
+                item.hide();
+            }
+        }
+
+        function layoutSecondCity() {
+            var enabled = Boolean(claySecondCityEnabled.get());
+            setVisible(claySecondCity, enabled);
+            setVisible(clayLabel, enabled);
+            setVisible(clayOffset, enabled && claySecondCity.get() === 'custom');
+        }
+
+        layoutSecondCity();
+        claySecondCityEnabled.on('change', layoutSecondCity);
+        claySecondCity.on('change', function() {
+            var label = clayConfig.meta.userData.cityLabels[claySecondCity.get()];
+            if (label) {
+                clayLabel.set(label);
+            }
+            layoutSecondCity();
         });
 
         // Show last weather fetch status

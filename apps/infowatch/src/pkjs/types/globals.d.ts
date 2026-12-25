@@ -79,6 +79,8 @@ interface ClaySettings {
     vibe: boolean;
     btIcons: string;
     secondCityEnabled: boolean;
+    /** IANA time zone, or 'custom' to use secondCityOffset. */
+    secondCity: string;
     secondCityLabel: string;
     secondCityOffset: string;
     [key: string]: unknown;
