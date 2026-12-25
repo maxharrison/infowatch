@@ -76,6 +76,10 @@ scripts/install-emulator.sh aplite            # choose platform
 PEBBLE_EMULATOR=aplite scripts/install-emulator.sh
 scripts/install-emulator.sh --logs            # pass through pebble flags
 
+# Preview: build with sample data, run in the emulator, save build/preview.png
+make preview
+FIXTURE= make preview                         # live weather instead
+
 # Stop running emulator and phone simulator
 make kill-emulator
 ```
