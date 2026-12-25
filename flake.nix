@@ -25,12 +25,19 @@
                 exec ${pkgs.uv}/bin/uvx --python ${pkgs.python312}/bin/python3 \
                   --from pebble-tool==5.5.1 pebble "$@"
               '')
+              # pebble-tool runs uv itself to set up the SDK.
+              pkgs.uv
               pkgs.nodejs_22
               pkgs.rustup
             ];
 
             # pebble-sdk (Rust) runs bindgen, which needs libclang.
             LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
+          }
+          // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            # Link build scripts against the Nix glibc, which the Nix libclang needs.
+            "CARGO_TARGET_${pkgs.stdenv.hostPlatform.rust.cargoEnvVarTarget}_LINKER" =
+              "${pkgs.stdenv.cc}/bin/cc";
           }
           // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
             # The SDK's macOS qemu-pebble links libpng from a Homebrew path.
