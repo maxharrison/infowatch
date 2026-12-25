@@ -23,6 +23,7 @@ Open source revival of the beloved ForecasWatch watchface. This includes support
 * Vibrate on disconnect
 * Quiet time indicator
 * Night shading
+* Makes room for Timeline Quick View when an event is coming up
 * Multiple weather providers (Weather Underground*, OpenWeatherMap)
 * Current temperature
 * Temperature forecast (red line)

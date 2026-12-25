@@ -2,7 +2,7 @@
 
 use alloc::boxed::Box;
 
-use pebble_sdk::{APP, GRect, TimeUnits, Window, color::GCOLOR_BLACK};
+use pebble_sdk::{APP, GRect, Layer, TimeUnits, Window, color::GCOLOR_BLACK};
 
 use super::{EMERY, battery, calendar, calendar_status, forecast, loading, second_city, time, weather_status};
 use crate::{clock, global::Global, message};
@@ -28,6 +28,21 @@ const CALENDAR_HEIGHT: i16 = if EMERY { 38 } else { 20 };
 static HIDE_WINDOW: Global<Box<dyn FnOnce()>> = Global::new();
 /// (year, day of year) at the last tick, to spot day changes.
 static LAST_DAY: Global<(i32, i32)> = Global::new();
+
+/// emery: the layers that move when Timeline Quick View covers the bottom of
+/// the screen.
+struct Movable {
+    calendar: Layer,
+    /// The second city and the clock, which share the time row.
+    time_row: [Layer; 2],
+    /// Weather status, forecast and the "No data" panel.
+    below: [Layer; 3],
+    /// Height currently covered.
+    covered: i16,
+    unsubscribe: Box<dyn FnOnce()>,
+}
+
+static MOVABLE: Global<Movable> = Global::new();
 
 /// Create the window, subscribe to minute ticks and show it.
 pub fn create() {
@@ -90,24 +105,41 @@ fn load(window: &mut Window) {
         let weather_status_y = forecast_y - EMERY_FORECAST_GAP - WEATHER_STATUS_HEIGHT;
         let time_h = weather_status_y - time_y;
 
-        window.add_child(&mut forecast::create(GRect::new(0, forecast_y, w, EMERY_FORECAST_HEIGHT)));
-        window.add_child(&mut weather_status::create(GRect::new(
-            content_x,
-            weather_status_y,
-            content_w,
-            WEATHER_STATUS_HEIGHT,
-        )));
-        window.add_child(&mut second_city::create(GRect::new(content_x, time_y, content_w, time_h)));
-        window.add_child(&mut time::create(GRect::new(content_x, time_y, content_w, time_h)));
-        window.add_child(&mut calendar::create(GRect::new(content_x, calendar_y, content_w, CALENDAR_HEIGHT)));
+        let mut forecast = forecast::create(GRect::new(0, forecast_y, w, EMERY_FORECAST_HEIGHT));
+        let mut weather_status =
+            weather_status::create(GRect::new(content_x, weather_status_y, content_w, WEATHER_STATUS_HEIGHT));
+        let time_rect = GRect::new(content_x, time_y, content_w, time_h);
+        let mut second_city = second_city::create(time_rect);
+        let mut time = time::create(time_rect);
+        let mut calendar = calendar::create(GRect::new(content_x, calendar_y, content_w, CALENDAR_HEIGHT));
         // +1 to stop text clipping
-        window.add_child(&mut calendar_status::create(GRect::new(
-            content_x,
-            content_y,
-            content_w,
-            CALENDAR_STATUS_HEIGHT + 1,
-        )));
-        window.add_child(&mut loading::create(GRect::new(0, weather_status_y, w, h - weather_status_y)));
+        let mut calendar_status =
+            calendar_status::create(GRect::new(content_x, content_y, content_w, CALENDAR_STATUS_HEIGHT + 1));
+        let mut loading = loading::create(GRect::new(0, weather_status_y, w, h - weather_status_y));
+        for layer in [
+            &mut forecast,
+            &mut weather_status,
+            &mut second_city,
+            &mut time,
+            &mut calendar,
+            &mut calendar_status,
+            &mut loading,
+        ] {
+            window.add_child(layer);
+        }
+
+        let handle = APP.unobstructed_area.subscribe(move |area: GRect| set_covered(h - area.size.h));
+        MOVABLE.set(Movable {
+            calendar,
+            time_row: [second_city, time],
+            below: [weather_status, forecast, loading],
+            covered: 0,
+            unsubscribe: Box::new(move || handle.cancel()),
+        });
+        // Quick View can already be up. Measured on a layer at the screen's
+        // origin, because older firmware ignores a layer's position.
+        let screen = Layer::new(bounds).expect("out of memory creating layer");
+        set_covered(h - screen.get_unobstructed_bounds().size.h);
     } else {
         let forecast_y = h - FORECAST_HEIGHT;
         let weather_status_y = forecast_y - WEATHER_STATUS_HEIGHT;
@@ -132,8 +164,42 @@ fn load(window: &mut Window) {
     crate::mem_log!("after_window_load");
 }
 
+/// emery: make room for an overlay covering the bottom `covered` pixels by
+/// hiding the calendar and shrinking the time row.
+fn set_covered(covered: i16) {
+    let change = MOVABLE.with(|m| {
+        let change = covered - m.covered;
+        m.covered = covered;
+        change
+    });
+    let Some(change) = change.filter(|&change| change != 0) else { return };
+    // Only two states: nothing covered, or the whole overlay.
+    let calendar_change = if covered > 0 { CALENDAR_HEIGHT } else { -CALENDAR_HEIGHT };
+    // Evens out the gaps around the clock in the tighter layout.
+    let nudge = if covered > 0 { 3 } else { -3 };
+    MOVABLE.with(|m| {
+        m.calendar.set_hidden(covered > 0);
+        for layer in &mut m.time_row {
+            let mut frame = layer.get_frame();
+            frame.origin.y -= calendar_change + nudge;
+            frame.size.h -= change - calendar_change;
+            layer.set_frame(frame);
+        }
+        for layer in &mut m.below {
+            let mut frame = layer.get_frame();
+            frame.origin.y -= change;
+            layer.set_frame(frame);
+        }
+    });
+    calendar_status::set_calendar_hidden(covered > 0);
+    time::tick();
+}
+
 fn unload() {
     crate::mem_log!("before_window_unload");
+    if let Some(movable) = MOVABLE.take() {
+        (movable.unsubscribe)();
+    }
     time::destroy();
     second_city::destroy();
     weather_status::destroy();

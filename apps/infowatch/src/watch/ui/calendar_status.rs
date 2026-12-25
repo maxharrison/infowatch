@@ -31,6 +31,8 @@ const BATTERY_W: i16 = if EMERY { 60 } else { 54 };
 struct State {
     layer: Layer,
     date: CString,
+    /// The calendar row is hidden, so the date has to show the weekday.
+    calendar_hidden: bool,
     mute: LazyBitmap,
     bt: LazyBitmap,
     bt_disconnect: LazyBitmap,
@@ -118,12 +120,17 @@ fn on_connection_change(connected: bool) {
     }
 }
 
-/// "Jan 2026" for the current month. emery: "14 May" for today; the
-/// calendar below shows the weekday.
-fn date_text() -> CString {
+/// "Jan 2026" for the current month. emery: "14 May" for today, or
+/// "Thu 14" while the calendar row that shows the weekday is hidden.
+fn date_text(calendar_hidden: bool) -> CString {
     let tm = clock::localtime();
-    let format =
-        if EMERY { CString::new(fmt!("{} %b", tm.tm_mday)).unwrap_or_default() } else { CString::from(c"%b %Y") };
+    let format = if calendar_hidden {
+        CString::new(fmt!("%a {}", tm.tm_mday)).unwrap_or_default()
+    } else if EMERY {
+        CString::new(fmt!("{} %b", tm.tm_mday)).unwrap_or_default()
+    } else {
+        CString::from(c"%b %Y")
+    };
     let mut buffer = [0u8; 24];
     // SAFETY: the buffer and format are valid and the length bounds writes.
     let len = unsafe { sys::strftime(buffer.as_mut_ptr().cast(), buffer.len() as _, format.as_ptr(), &tm) };
@@ -139,7 +146,8 @@ pub fn create(frame: GRect) -> Layer {
     layer.add_child(&mut battery_layer);
     STATE.set(State {
         layer: layer.clone(),
-        date: date_text(),
+        date: date_text(false),
+        calendar_hidden: false,
         mute: LazyBitmap::new(Resource::Mute, GCOLOR_WHITE),
         bt: LazyBitmap::new(Resource::BtConnect, if_color(GCOLOR_PICTON_BLUE, GCOLOR_WHITE)),
         bt_disconnect: LazyBitmap::new(Resource::BtDisconnect, if_color(GCOLOR_RED, GCOLOR_WHITE)),
@@ -152,9 +160,15 @@ pub fn create(frame: GRect) -> Layer {
 /// Update the date text and redraw.
 pub fn refresh() {
     STATE.with(|s| {
-        s.date = date_text();
+        s.date = date_text(s.calendar_hidden);
         s.layer.mark_dirty();
     });
+}
+
+/// Switch the date format to suit whether the calendar row is shown.
+pub fn set_calendar_hidden(hidden: bool) {
+    STATE.with(|s| s.calendar_hidden = hidden);
+    refresh();
 }
 
 /// Redraw the quiet-time and Bluetooth icons.
