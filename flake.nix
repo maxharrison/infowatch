@@ -25,6 +25,8 @@
                 exec ${pkgs.uv}/bin/uvx --python ${pkgs.python312}/bin/python3 \
                   --from pebble-tool==5.5.1 pebble "$@"
               '')
+              # pebble-tool runs uv itself to set up the SDK.
+              pkgs.uv
               pkgs.nodejs_22
               pkgs.rustup
             ];
