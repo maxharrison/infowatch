@@ -34,6 +34,11 @@
             # pebble-sdk (Rust) runs bindgen, which needs libclang.
             LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
           }
+          // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            # Link build scripts against the Nix glibc, which the Nix libclang needs.
+            "CARGO_TARGET_${pkgs.stdenv.hostPlatform.rust.cargoEnvVarTarget}_LINKER" =
+              "${pkgs.stdenv.cc}/bin/cc";
+          }
           // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
             # The SDK's macOS qemu-pebble links libpng from a Homebrew path.
             PEBBLE_QEMU_PATH = pkgs.writeShellScript "qemu-pebble" ''
