@@ -25,8 +25,7 @@ const clayConfig = [
                 "defaultValue": "pebble",
                 "options": [
                     { "label": "Pebble app", "value": "pebble" },
-                    { "label": "Weather Underground", "value": "wunderground" },
-                    { "label": "OpenWeatherMap", "value": "openweathermap" }
+                    { "label": "Weather Underground", "value": "wunderground" }
                 ]
             },
             {
@@ -37,12 +36,6 @@ const clayConfig = [
                 "attributes": {
                     "placeholder": "City or address"
                 }
-            },
-            {
-                "type": "input",
-                "label": "API key",
-                "messageKey": "owmApiKey",
-                "description": "Get a key at openweathermap.org."
             },
             {
                 "type": "toggle",

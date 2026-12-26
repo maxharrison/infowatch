@@ -94,7 +94,6 @@ interface SunEvent {
 /** Settings as Clay stores them in localStorage under 'clay-settings'. */
 interface ClaySettings {
     provider: string;
-    owmApiKey: string;
     fetch: boolean;
     location: string;
     dayNightShading: boolean;
