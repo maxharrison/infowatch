@@ -1,18 +1,18 @@
 name: Publish
 
-# Bumps package.json's semver MAJOR version by 1 per push to main
-# (minor/patch always reset to 0), then commits the change back as
-# github-actions[bot]. The `if` guard on the job stops that bump commit's
-# own push from re-triggering this workflow. The publish job then builds that
-# version and releases it to the Pebble appstore.
+# For each app that changed since its last version bump, bumps package.json's
+# semver MAJOR version by 1 (minor/patch always reset to 0) and commits it as
+# github-actions[bot]. The `if` guard on the job stops that commit's own push
+# from re-triggering this workflow. The publish job then builds each bumped app
+# and releases it to the Pebble appstore.
 
 on:
   push:
     branches:
       - main
     paths:
-      - apps/infowatch/**
-      - '!apps/infowatch/**/*.md'
+      - apps/**
+      - '!apps/**/*.md'
 
 permissions:
   contents: write
@@ -25,52 +25,66 @@ jobs:
   bump-version:
     if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.bump.outputs.apps }}
     steps:
+      # main, not the pushed commit, so a queued run starts from the last bump.
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
-      - name: Bump semver major version
-        working-directory: apps/infowatch
-        run: |
-          # Only the major number is bumped automatically; minor and patch
-          # always reset to 0.
-          current=$(node -p "require('./package.json').version.split('.')[0]")
-          next=$((current + 1))
-
-          node -e "
-            const fs = require('fs');
-            for (const file of ['package.json', 'package-lock.json']) {
-              const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
-              pkg.version = '$next.0.0';
-              if (file === 'package-lock.json' && pkg.packages && pkg.packages['']) {
-                pkg.packages[''].version = '$next.0.0';
-              }
-              fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
-            }
-          "
-
-          echo "Bumped version: $current -> $next"
-
-      - name: Commit and push
+      - name: Bump semver major version of changed apps
+        id: bump
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add apps/infowatch/package.json apps/infowatch/package-lock.json
-          git commit -m "Bump infowatch version to $(node -p "require('./apps/infowatch/package.json').version")"
+          bumped=()
+          for dir in apps/*/; do
+            app=$(basename "$dir")
+            last=$(git log -1 --format=%H --grep="^Bump $app version to ")
+            if [ -n "$last" ] && git diff --quiet "$last" HEAD -- "apps/$app" ":!apps/$app/*.md"; then
+              continue
+            fi
+
+            # Only the major number is bumped automatically; minor and patch
+            # always reset to 0.
+            version=$(cd "$dir" && node -e "
+              const fs = require('fs');
+              const major = Number(require('./package.json').version.split('.')[0]);
+              const version = major + 1 + '.0.0';
+              for (const file of ['package.json', 'package-lock.json'].filter(fs.existsSync)) {
+                const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
+                pkg.version = version;
+                if (file === 'package-lock.json' && pkg.packages && pkg.packages['']) {
+                  pkg.packages[''].version = version;
+                }
+                fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
+              }
+              console.log(version);
+            ")
+            git commit -am "Bump $app version to $version"
+            bumped+=("$app")
+          done
           git push origin HEAD:main
+          echo "apps=$(jq -cn '$ARGS.positional' --args "${bumped[@]}")" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: bump-version
+    if: needs.bump-version.outputs.apps != '[]'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.bump-version.outputs.apps) }}
     permissions:
       contents: read
       # Lets the Pebble appstore verify this workflow without a stored secret.
       id-token: write
     defaults:
       run:
-        working-directory: apps/infowatch
+        working-directory: apps/${{ matrix.app }}
     steps:
       # main, not the pushed commit, so the build has the bumped version.
       - name: Checkout
@@ -81,13 +95,17 @@ jobs:
       - name: Install Nix
         uses: cachix/install-nix-action@v31
 
+      - name: Install npm packages
+        if: hashFiles(format('apps/{0}/package-lock.json', matrix.app)) != ''
+        run: nix develop ../.. -c npm ci
+
       - name: Build
-        run: nix develop ../.. -c bash -c 'npm ci && make build'
+        run: nix develop ../.. -c make build
 
       - name: Publish to the Pebble appstore
         run: >-
           nix develop ../.. -c pebble publish
-          --pbw build/infowatch.pbw
+          --pbw build/${{ matrix.app }}.pbw
           --non-interactive
           --is-published
           --release-notes "Build ${GITHUB_SHA::7}"
