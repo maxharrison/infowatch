@@ -1,20 +1,25 @@
 //! AppMessage exchange with the PebbleKit JS companion.
 //!
-//! The phone sends three kinds of message: a weather payload, the Clay
-//! settings and the next calendar event. At startup the watch tells the phone whether it already holds
+//! The phone sends four kinds of message: a weather payload, the Clay
+//! settings, the next calendar event and the song playing. At startup the watch tells the phone whether it already holds
 //! usable forecast data, so the phone can fetch immediately if not.
 
 use alloc::ffi::CString;
 
-use pebble_sdk::{APP, AppMessageError, DictionaryView, InboxSize, Value, error, info, message_keys, sys, warn};
+use pebble_sdk::{APP, AppMessageError, DictionaryView, GSize, InboxSize, Value, error, info, message_keys, sys, warn};
 
-use crate::{config, storage, ui};
+use crate::{
+    config,
+    gfx::PaletteBitmap,
+    storage,
+    ui::{self, music},
+};
 
 message_keys!(keys);
 
-/// Inbox size for the weather payload (three 24-entry trends, city name, ...).
-/// 256 bytes was cutting it close once the humidity trend was added.
-const INBOX_SIZE: u32 = 320;
+/// Inbox size for the music payload: 1152 bytes of cover, 16 of palette, and a
+/// title and artist of up to 121 bytes each, plus their headers.
+const INBOX_SIZE: u32 = 1440;
 /// Outbox for one uint8 tuple: 1-byte dictionary header + 7-byte tuple header + 1 byte.
 const OUTBOX_SIZE: u32 = 9;
 
@@ -69,6 +74,9 @@ fn inbox_received(dict: &mut DictionaryView) {
         return;
     }
     if receive_event(dict) {
+        return;
+    }
+    if receive_music(dict) {
         return;
     }
     warn!("Bad payload received");
@@ -152,8 +160,27 @@ fn receive_event(dict: &DictionaryView) -> bool {
         return false;
     };
     storage::set_event(start as sys::time_t, &name);
-    ui::main_window::refresh_event();
+    ui::main_window::refresh_top();
     ui::forecast::refresh();
+    true
+}
+
+/// Show the song playing. Returns false if `dict` is not one.
+fn receive_music(dict: &DictionaryView) -> bool {
+    let (Some(title), Some(artist)) = (string(dict.get(keys::MUSIC_TITLE)), string(dict.get(keys::MUSIC_ARTIST)))
+    else {
+        return false;
+    };
+    // Free the old cover before making room for the new one.
+    music::set_track(None);
+    if !title.is_empty() {
+        // The cover is optional; not every song has one.
+        let cover = bytes(dict.get(keys::MUSIC_COVER_PALETTE)).zip(bytes(dict.get(keys::MUSIC_COVER_PIXELS))).and_then(
+            |(palette, pixels)| PaletteBitmap::new(GSize::new(music::COVER_SIZE, music::COVER_SIZE), palette, pixels),
+        );
+        music::set_track(Some(music::Track { title, artist, cover }));
+    }
+    ui::main_window::refresh_top();
     true
 }
 

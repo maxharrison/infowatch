@@ -7,6 +7,7 @@ import storageKeys = require('./storage-keys');
 import pebbleColors = require('./pebble-colors');
 import secondCity = require('./second-city');
 import calendar = require('./calendar');
+import music = require('./music');
 
 // Plain-JS modules: the vendored Clay build and the fixture module that
 // scripts/prepare-fixture.js regenerates for local fixture builds.
@@ -101,6 +102,7 @@ Pebble.addEventListener('webviewclosed', function(e) {
     app.settings = settings;
     const provider = refreshProvider(settings);
     sendClaySettings(settings);
+    music.watchMusic(settings.showMusic);
 
     // Fetching goes last, after other settings have been handled
     if (settings.fetch === true) {
@@ -135,6 +137,7 @@ Pebble.addEventListener('ready', function() {
         fetch(provider, true);
     }
     calendar.watchCalendar();
+    music.watchMusic(settings.showMusic);
     startTick();
 });
 
@@ -187,7 +190,8 @@ function resetFetchAttemptCounter(): void {
 
 /**
  * Check every minute whether the weather needs refreshing, the second city's
- * clocks have changed, or the next event has started.
+ * clocks have changed, or the next event has started. Also retries music that
+ * did not reach the watch.
  */
 function startTick(): void {
     console.log('Tick from PKJS!');
@@ -199,6 +203,7 @@ function startTick(): void {
         sendClaySettings(app.settings);
     }
     calendar.sendNextEvent();
+    music.sendMusic();
     setTimeout(startTick, 60 * 1000); // 60 * 1000 milsec = 1 minute
 }
 
@@ -357,6 +362,7 @@ function getDefaultClaySettings(): ClaySettings {
         showQt: true,
         vibe: false,
         btIcons: 'both',
+        showMusic: false,
         secondCityEnabled: true,
         secondCity: 'Asia/Bangkok',
         secondCityLabel: 'BKK',

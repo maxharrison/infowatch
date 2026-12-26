@@ -13,6 +13,7 @@ pub mod event;
 pub mod forecast;
 pub mod loading;
 pub mod main_window;
+pub mod music;
 pub mod second_city;
 pub mod time;
 pub mod weather_status;

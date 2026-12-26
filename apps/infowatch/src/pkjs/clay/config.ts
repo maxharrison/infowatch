@@ -137,6 +137,13 @@ const clayConfig = [
                 "defaultValue": true
             },
             {
+                "type": "toggle",
+                "label": "Show the song playing",
+                "messageKey": "showMusic",
+                "description": "Replaces the dates while music plays. Android only.",
+                "defaultValue": false
+            },
+            {
                 "type": "select",
                 "label": "Bluetooth icon",
                 "messageKey": "btIcons",
