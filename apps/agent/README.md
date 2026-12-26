@@ -8,7 +8,7 @@ This is a prototype: the server gets the audio, and the watch only shows whether
 
 1. The watch (`src/watch`, Rust) streams the microphone to the phone.
 2. The phone (`src/pkjs/index.js`) wraps the audio in a WAV file (16 kHz, 16-bit, mono) and uploads it.
-3. The watch shows whether the server accepted it.
+3. The watch shows whether the server accepted it. If it did, the app closes.
 
 A recording is sent by itself after 60 seconds. If a notification interrupts it, you can still send what was recorded.
 
