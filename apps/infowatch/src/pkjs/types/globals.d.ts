@@ -35,6 +35,8 @@ interface PebbleGlobal {
         category: string;
         item: string;
         limit?: number;
+        /** Asks for images, in this size. */
+        iconPixelSize?: { w: number; h: number };
         onData: (update: { instances: { instanceId: string; properties: PluginProperties }[] }) => void;
         onError: (error: { code: string; message: string }) => void;
     }): { unsubscribe(): void };
@@ -52,6 +54,8 @@ interface PluginProperty {
     longText?: { text: string };
     timestamp?: { value: number };
     boolean?: { value: boolean };
+    /** Two pixels per byte, and one palette colour per byte, both in base64. */
+    image?: { pixels: string; palette: string; width: number; height: number };
     series?: {
         start?: number;
         stepSec?: number;
@@ -108,6 +112,7 @@ interface ClaySettings {
     showQt: boolean;
     vibe: boolean;
     btIcons: string;
+    showMusic: boolean;
     secondCityEnabled: boolean;
     /** IANA time zone, or 'custom' to use secondCityOffset. */
     secondCity: string;

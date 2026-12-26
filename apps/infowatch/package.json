@@ -103,6 +103,11 @@
         "required": false
       },
       {
+        "name": "ReadMusic",
+        "reason": "To show the song playing",
+        "required": false
+      },
+      {
         "name": "Health",
         "reason": "To show your heart rate",
         "required": false
@@ -142,7 +147,11 @@
       "CLAY_SECOND_CITY_LABEL",
       "AIR_QUALITY",
       "EVENT_START",
-      "EVENT_NAME"
+      "EVENT_NAME",
+      "MUSIC_TITLE",
+      "MUSIC_ARTIST",
+      "MUSIC_COVER_PALETTE",
+      "MUSIC_COVER_PIXELS"
     ]
   },
   "devDependencies": {

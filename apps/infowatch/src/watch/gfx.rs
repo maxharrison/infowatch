@@ -210,6 +210,10 @@ impl Gfx {
         }
     }
 
+    pub fn draw_bitmap(&mut self, bitmap: &PaletteBitmap, rect: GRect) {
+        unsafe { sys::graphics_draw_bitmap_in_rect(self.ptr(), bitmap.raw.as_ptr(), rect) }
+    }
+
     /// Stroke the open polyline through `points` (`gpath_draw_outline_open`).
     pub fn draw_polyline(&mut self, points: &mut [GPoint]) {
         let mut path = raw_path(points, 0, GPoint::new(0, 0));
@@ -267,6 +271,51 @@ impl TintedBitmap {
 }
 
 impl Drop for TintedBitmap {
+    fn drop(&mut self) {
+        unsafe { sys::gbitmap_destroy(self.raw.as_ptr()) }
+    }
+}
+
+/// A 16-colour bitmap built from pixels sent by the phone.
+pub struct PaletteBitmap {
+    raw: NonNull<sys::GBitmap>,
+    // The bitmap keeps a pointer to this palette, as in `TintedBitmap`.
+    _palette: Box<[GColor; 16]>,
+}
+
+impl PaletteBitmap {
+    /// `pixels` holds two pixels per byte, in rows without padding. Returns
+    /// `None` if there are too few for the size, or no memory.
+    pub fn new(size: GSize, colors: &[u8], pixels: &[u8]) -> Option<Self> {
+        let row = (size.w as usize).div_ceil(2);
+        if pixels.len() < row * size.h as usize {
+            return None;
+        }
+        let mut palette = Box::new([GCOLOR_CLEAR; 16]);
+        for (entry, &argb) in palette.iter_mut().zip(colors) {
+            *entry = GColor { argb };
+        }
+        // SAFETY: the palette is owned alongside the bitmap and not freed by it
+        // (free_on_destroy = false). The bitmap holds size.h rows of `stride`
+        // bytes, each at least as long as `row`.
+        unsafe {
+            let raw = NonNull::new(sys::gbitmap_create_blank_with_palette(
+                size,
+                sys::GBitmapFormat_GBitmapFormat4BitPalette,
+                palette.as_mut_ptr(),
+                false,
+            ))?;
+            let stride = sys::gbitmap_get_bytes_per_row(raw.as_ptr()) as usize;
+            let data = sys::gbitmap_get_data(raw.as_ptr());
+            for (y, source) in pixels.chunks_exact(row).take(size.h as usize).enumerate() {
+                core::ptr::copy_nonoverlapping(source.as_ptr(), data.add(y * stride), row);
+            }
+            Some(Self { raw, _palette: palette })
+        }
+    }
+}
+
+impl Drop for PaletteBitmap {
     fn drop(&mut self) {
         unsafe { sys::gbitmap_destroy(self.raw.as_ptr()) }
     }
