@@ -50,15 +50,15 @@ enum State {
     /// Cut off, for example by a notification. The phone has what was said.
     Interrupted,
     Sending,
-    /// Sent, or failed. Either way the next press records again.
-    Finished,
+    Sent,
+    Failed,
 }
 
 struct Ui {
     state: State,
     phone_ready: bool,
     color: GColor,
-    /// Length of the recording, which the clock and bar show until it is sent.
+    /// Length of the recording, which the clock and bar show.
     recorded: u32,
     shapes: Layer,
     title: TextLayer,
@@ -71,7 +71,7 @@ struct Ui {
 static UI: Global<Ui> = Global::new();
 
 fn state() -> State {
-    UI.with(|ui| ui.state).unwrap_or(State::Finished)
+    UI.with(|ui| ui.state).unwrap_or(State::Failed)
 }
 
 fn minutes(seconds: u32) -> CString {
@@ -97,15 +97,14 @@ fn show_recording(state: State, color: GColor, title: CString, hint: CString) {
     });
 }
 
-/// Show what was sent, or why it was not.
-fn show_finished(color: GColor, title: CString, body: CString) {
+fn fail(reason: CString) {
     UI.with(|ui| {
-        ui.state = State::Finished;
-        ui.color = color;
-        ui.title.set_text(title);
+        ui.state = State::Failed;
+        ui.color = GCOLOR_SUNSET_ORANGE;
+        ui.title.set_text(CString::from(c"Not sent"));
         ui.corner.set_text(LocalTime::now().format_hh_mm());
         ui.clock.set_text(CString::default());
-        ui.body.set_text(body);
+        ui.body.set_text(reason);
         ui.hint.set_text(CString::from(c"Tap to ask again"));
         ui.shapes.mark_dirty();
     });
@@ -116,7 +115,7 @@ fn draw_shapes(mut context: GContext) {
     let Some((state, color, recorded)) = UI.with(|ui| (ui.state, ui.color, ui.recorded)) else { return };
     context.set_fill_color(color);
     context.fill_round_rect(HEADER, HEADER_RADIUS);
-    if state == State::Finished {
+    if state == State::Failed {
         return;
     }
 
@@ -162,7 +161,7 @@ pub fn create() {
     let body = text(BODY, SystemFont::Gothic28Bold, GCOLOR_WHITE, TextAlignment::Left);
     let hint = text(HINT, SystemFont::Gothic18, GCOLOR_LIGHT_GRAY, TextAlignment::Right);
     UI.set(Ui {
-        state: State::Finished,
+        state: State::Failed,
         phone_ready: false,
         color: GCOLOR_BLACK,
         recorded: 0,
@@ -193,7 +192,7 @@ pub fn create() {
 fn press() {
     match state() {
         State::Recording { .. } | State::Interrupted => send(),
-        State::Finished => start(),
+        State::Sent | State::Failed => start(),
         State::Starting { .. } | State::Sending => {}
     }
 }
@@ -224,10 +223,6 @@ fn send() {
     if !message::send_recording() {
         fail(c"The phone is not connected.".into());
     }
-}
-
-fn fail(reason: CString) {
-    show_finished(GCOLOR_SUNSET_ORANGE, c"Not sent".into(), reason);
 }
 
 fn listening(seconds: u32) {
@@ -264,12 +259,12 @@ pub fn mic_stopped(reason: Stopped) {
     }
 }
 
-/// The phone's answer, with the transcript or the reason it failed.
-pub fn finished(sent: bool, text: CString) {
+/// The phone's answer, with the reason if it failed.
+pub fn finished(sent: bool, reason: CString) {
     mic::vibrate();
     if sent {
-        show_finished(GCOLOR_MEDIUM_AQUAMARINE, c"Sent".into(), text);
+        show_recording(State::Sent, GCOLOR_MEDIUM_AQUAMARINE, c"Sent".into(), c"Tap to ask again".into());
     } else {
-        fail(text);
+        fail(reason);
     }
 }

@@ -84,15 +84,11 @@ function upload() {
             report(RESULT_FAILED, 'The server did not accept the token.');
             return;
         }
-        if (xhr.status === 422) {
-            report(RESULT_FAILED, 'No speech was heard.');
-            return;
-        }
         if (xhr.status < 200 || xhr.status >= 300) {
             report(RESULT_FAILED, 'Server error ' + xhr.status + '.');
             return;
         }
-        report(RESULT_SENT, JSON.parse(xhr.responseText).transcript);
+        report(RESULT_SENT, '');
     };
     // The phone also refuses a server it has not been allowed to reach yet, and
     // then asks about it in the Pebble app.

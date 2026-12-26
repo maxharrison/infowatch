@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Stand-in for the real server: checks the token, saves each recording to
-build/recordings, and answers with its length instead of a transcript.
+"""Stand-in for the real server: checks the token, and saves each recording to
+build/recordings.
 
 Usage: test-server.py [port]. The token is "test".
 """
 
 import io
-import json
 import pathlib
 import sys
 import time
@@ -20,22 +19,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         if self.headers["Authorization"] != "Bearer test":
-            self.reply(401, {})
+            self.reply(401)
             return
         with wave.open(io.BytesIO(body)) as wav:
             seconds = wav.getnframes() / wav.getframerate()
         path = RECORDINGS / f"{time.strftime('%H%M%S')}.wav"
         path.write_bytes(body)
         print(f"Saved {path} ({seconds:.1f}s)", flush=True)
-        self.reply(200, {"transcript": f"Received {seconds:.1f} seconds of audio."})
+        self.reply(204)
 
-    def reply(self, status, content):
-        data = json.dumps(content).encode()
+    def reply(self, status):
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Length", "0")
         self.end_headers()
-        self.wfile.write(data)
 
 
 RECORDINGS.mkdir(parents=True, exist_ok=True)
