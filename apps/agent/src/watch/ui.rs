@@ -251,8 +251,8 @@ fn tick() {
     }
 }
 
+/// Does not vibrate: the microphone would record it, louder than the speech.
 pub fn mic_started() {
-    mic::vibrate();
     listening(0);
 }
 
