@@ -1,4 +1,4 @@
-//! Ask: records a question as soon as it opens, and hands the audio to the
+//! Agent: records a question as soon as it opens, and hands the audio to the
 //! phone (src/pkjs), which uploads it to the user's server.
 
 #![no_std]

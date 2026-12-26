@@ -20,7 +20,7 @@ RUST_TARGETS = {
     'emery': 'thumbv8m.main-none-eabi',
     'gabbro': 'thumbv8m.main-none-eabi',
 }
-RUST_LIB = 'ask'
+RUST_LIB = 'agent'
 
 top = '.'
 out = 'build'

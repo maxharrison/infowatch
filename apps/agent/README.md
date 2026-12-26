@@ -1,4 +1,4 @@
-# Ask
+# Agent
 
 Ask your own server a question from a Pebble Time 2. Recording starts when the app opens. Tap the screen or press Select to send it, or press Back to cancel.
 
@@ -26,6 +26,6 @@ Needs firmware 4.44.3 and Pebble app 2.0.0 or later. Run these inside `nix devel
 make build
 make test-server                                     # saves recordings to build/recordings; the token is "test"
 pebble install --emulator emery
-pebble emu-app-config --emulator emery               # address: http://127.0.0.1:8123/ask
+pebble emu-app-config --emulator emery               # address: http://127.0.0.1:8123/agent
 pebble emu-mic --emulator emery --file question.wav  # speak
 ```

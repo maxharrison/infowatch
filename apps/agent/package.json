@@ -1,5 +1,5 @@
 {
-  "name": "ask",
+  "name": "agent",
   "author": "Max Harrison",
   "version": "1.0.0",
   "keywords": [
@@ -7,7 +7,7 @@
   ],
   "private": true,
   "pebble": {
-    "displayName": "Ask",
+    "displayName": "Agent",
     "uuid": "eacd8900-85a8-46fd-9048-98798da8a10d",
     "sdkVersion": "3",
     "manifestVersion": 2,

@@ -259,7 +259,7 @@ pub fn mic_stopped(reason: Stopped) {
         (Stopped::Interrupted, State::Recording { .. }) => {
             show_recording(State::Interrupted, GCOLOR_CHROME_YELLOW, c"Interrupted".into(), c"Tap to send".into())
         }
-        (Stopped::Phone, _) => fail(c"Allow the microphone for Ask in the Pebble app.".into()),
+        (Stopped::Phone, _) => fail(c"Allow the microphone for Agent in the Pebble app.".into()),
         _ => fail(c"The microphone stopped.".into()),
     }
 }

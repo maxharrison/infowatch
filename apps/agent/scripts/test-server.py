@@ -40,5 +40,5 @@ class Handler(BaseHTTPRequestHandler):
 
 RECORDINGS.mkdir(parents=True, exist_ok=True)
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8123
-print(f"Listening on http://127.0.0.1:{port}/ask", flush=True)
+print(f"Listening on http://127.0.0.1:{port}/agent", flush=True)
 HTTPServer(("127.0.0.1", port), Handler).serve_forever()

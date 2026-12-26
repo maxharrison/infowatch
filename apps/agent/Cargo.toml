@@ -2,7 +2,7 @@
 # app by wscript; the app's version, resources and message keys live in
 # package.json.
 [package]
-name = "ask"
+name = "agent"
 version = "0.0.0"
 edition = "2024"
 publish = false
