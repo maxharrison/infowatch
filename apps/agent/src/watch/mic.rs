@@ -55,3 +55,12 @@ pub fn vibrate() {
     // SAFETY: argument-less firmware call.
     unsafe { sys::vibes_short_pulse() }
 }
+
+/// Close the app and go back to the watchface rather than the app menu.
+pub fn close_app() {
+    // SAFETY: plain firmware calls.
+    unsafe {
+        sys::exit_reason_set(sys::AppExitReason_APP_EXIT_ACTION_PERFORMED_SUCCESSFULLY);
+        sys::window_stack_pop_all(true);
+    }
+}

@@ -22,8 +22,13 @@ use crate::{
 
 /// Longest recording, sent by itself when reached.
 const MAX_SECONDS: u32 = 60;
+/// Taps do nothing before this, so a double tap cannot send an empty recording.
+/// The clock can reach 1 at once, so 2 gives at least a full second.
+const MIN_SECONDS: u32 = 2;
 /// How long the phone gets to start the stream.
 const START_SECONDS: u32 = 10;
+/// How long "Sent" shows before the app closes.
+const CLOSE_DELAY: Duration = Duration::from_millis(1500);
 
 const HEADER: GRect = GRect::new(4, 6, 192, 24);
 const HEADER_RADIUS: u16 = 5;
@@ -191,9 +196,10 @@ pub fn create() {
 /// Select, or a tap anywhere.
 fn press() {
     match state() {
-        State::Recording { .. } | State::Interrupted => send(),
-        State::Sent | State::Failed => start(),
-        State::Starting { .. } | State::Sending => {}
+        State::Recording { seconds } if seconds >= MIN_SECONDS => send(),
+        State::Interrupted => send(),
+        State::Failed => start(),
+        State::Starting { .. } | State::Recording { .. } | State::Sending | State::Sent => {}
     }
 }
 
@@ -226,7 +232,8 @@ fn send() {
 }
 
 fn listening(seconds: u32) {
-    show_recording(State::Recording { seconds }, GCOLOR_VIVID_CERULEAN, c"Listening".into(), c"Tap to send".into());
+    let hint = if seconds >= MIN_SECONDS { c"Tap to send" } else { c"" };
+    show_recording(State::Recording { seconds }, GCOLOR_VIVID_CERULEAN, c"Listening".into(), hint.into());
 }
 
 fn tick() {
@@ -263,7 +270,8 @@ pub fn mic_stopped(reason: Stopped) {
 pub fn finished(sent: bool, reason: CString) {
     mic::vibrate();
     if sent {
-        show_recording(State::Sent, GCOLOR_MEDIUM_AQUAMARINE, c"Sent".into(), c"Tap to ask again".into());
+        show_recording(State::Sent, GCOLOR_MEDIUM_AQUAMARINE, c"Sent".into(), CString::default());
+        Timer::once(CLOSE_DELAY, mic::close_app);
     } else {
         fail(reason);
     }
