@@ -14,7 +14,7 @@ A recording is sent by itself after 60 seconds. If a notification interrupts it,
 
 ## Server
 
-The app sends `POST` to the address on its settings page, with the WAV file as the body and `Authorization: Bearer <token>`. The server answers with JSON: `{"transcript": "..."}`.
+The app sends `POST` to the address on its settings page, with the WAV file as the body and `Authorization: Bearer <token>`. The server answers with JSON: `{"transcript": "..."}`, or with status 401 for a wrong token and 422 if it heard no speech.
 
 The address and token are entered on the settings page and kept on the phone. Do not put them in this repo. The Pebble app asks for permission the first time the app contacts a new server, and that first upload fails.
 

@@ -84,6 +84,10 @@ function upload() {
             report(RESULT_FAILED, 'The server did not accept the token.');
             return;
         }
+        if (xhr.status === 422) {
+            report(RESULT_FAILED, 'No speech was heard.');
+            return;
+        }
         if (xhr.status < 200 || xhr.status >= 300) {
             report(RESULT_FAILED, 'Server error ' + xhr.status + '.');
             return;
