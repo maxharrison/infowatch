@@ -25,7 +25,7 @@ pub fn init() {
 
 fn received(dict: &mut DictionaryView) {
     if dict.get(keys::READY).is_some() {
-        ui::phone_ready();
+        ui::phone_ready(matches!(dict.get(keys::BUZZ), Some(Value::Int(1))));
         return;
     }
     let result = match dict.get(keys::RESULT) {
