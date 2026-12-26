@@ -102,13 +102,17 @@ unsafe extern "C" fn update(layer: *mut sys::Layer, ctx: *mut sys::GContext) {
 
         if EMERY && loading::has_valid_data() {
             let mut buffer = [0u8; 20];
-            let city_w = bounds.size.w - PADDING - battery::width() - PADDING - icon_x;
+            let city = storage::city(&mut buffer);
+            let right = bounds.size.w - PADDING - battery::width() - PADDING;
+            // In the middle of the screen, unless it would run into its neighbours.
+            let city_w = gfx::text_size(city, CITY_FONT, bounds, Overflow::Fill, Align::Left).w.min(right - icon_x);
+            let city_x = ((bounds.size.w - city_w) / 2).min(right - city_w).max(icon_x);
             gfx.draw_text(
-                storage::city(&mut buffer),
+                city,
                 CITY_FONT,
-                GRect::new(icon_x, EMERY_TEXT_Y, city_w, bounds.size.h),
+                GRect::new(city_x, EMERY_TEXT_Y, city_w, bounds.size.h),
                 Overflow::Ellipsis,
-                Align::Right,
+                Align::Left,
             );
         }
     });
