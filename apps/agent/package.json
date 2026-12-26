@@ -1,7 +1,7 @@
 {
   "name": "agent",
   "author": "Max Harrison",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "keywords": [
     "pebble-app"
   ],
@@ -28,6 +28,7 @@
     ],
     "messageKeys": [
       "READY",
+      "BUZZ",
       "SEND",
       "RESULT",
       "TEXT"

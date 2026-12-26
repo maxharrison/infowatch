@@ -13,6 +13,10 @@ var streaming = false;
 // The watch asked to send, but the end of the audio has not arrived yet.
 var sendWhenStopped = false;
 
+function setting(name, fallback) {
+    return localStorage.getItem(name) || fallback;
+}
+
 function writeText(view, offset, text) {
     for (var i = 0; i < text.length; i++) {
         view.setUint8(offset + i, text.charCodeAt(i));
@@ -103,7 +107,7 @@ function upload() {
 
 Pebble.addEventListener('ready', function() {
     // The microphone can only stream once this code is running.
-    Pebble.sendAppMessage({ READY: 1 });
+    Pebble.sendAppMessage({ READY: 1, BUZZ: Number(setting('buzz', '0')) });
 });
 
 Pebble.addEventListener('audiostreamstart', function(e) {
@@ -142,6 +146,7 @@ Pebble.addEventListener('configmessage', function(e) {
     if (e.data.url !== undefined) {
         localStorage.setItem('url', e.data.url);
         localStorage.setItem('token', e.data.token);
+        localStorage.setItem('buzz', e.data.buzz);
     }
-    e.respond({ url: localStorage.getItem('url') || '', token: localStorage.getItem('token') || '' });
+    e.respond({ url: setting('url', ''), token: setting('token', ''), buzz: setting('buzz', '0') });
 });

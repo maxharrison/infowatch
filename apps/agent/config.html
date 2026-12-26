@@ -6,18 +6,25 @@
 <style>
   body { margin: 0; padding: 16px; background: #333; color: #fff; font: 16px sans-serif; }
   label { display: block; margin-bottom: 16px; }
-  input { box-sizing: border-box; width: 100%; margin-top: 8px; padding: 10px; border: 0; border-radius: 4px;
+  input, select { box-sizing: border-box; width: 100%; margin-top: 8px; padding: 10px; border: 0; border-radius: 4px;
     background: #222; color: #fff; font: inherit; }
   button { padding: 10px 32px; border: 0; border-radius: 4px; background: #0af; color: #000; font: inherit; }
 </style>
 <form>
   <label>Server address <input id="url" type="url" required placeholder="https://"></label>
   <label>Token <input id="token" type="password" required autocomplete="off"></label>
+  <label>When recording starts
+    <select id="buzz">
+      <option value="0">No buzz</option>
+      <option value="1">Buzz, then record</option>
+    </select>
+  </label>
   <button disabled>Save</button> <span id="status">Connecting...</span>
 </form>
 <script>
   const url = document.getElementById('url');
   const token = document.getElementById('token');
+  const buzz = document.getElementById('buzz');
   const status = document.getElementById('status');
   const button = document.querySelector('button');
 
@@ -26,13 +33,14 @@
     const saved = await Pebble.sendMessage('pkjs', {});
     url.value = saved.url;
     token.value = saved.token;
+    buzz.value = saved.buzz;
     status.textContent = '';
     button.disabled = false;
   });
 
   document.querySelector('form').addEventListener('submit', async (event) => {
     event.preventDefault();
-    await Pebble.sendMessage('pkjs', { url: url.value, token: token.value });
+    await Pebble.sendMessage('pkjs', { url: url.value, token: token.value, buzz: buzz.value });
     status.textContent = 'Saved';
   });
 </script>

@@ -16,6 +16,8 @@ A recording is sent by itself after 60 seconds. If a notification interrupts it,
 
 The app sends `POST` to the address on its settings page, with the WAV file as the body and `Authorization: Bearer <token>`. Any 2xx status means the server accepted it, and 401 means the token is wrong.
 
+The settings page also sets whether the watch buzzes before it records. A change applies the next time the app opens.
+
 The address and token are entered on the settings page and kept on the phone. Do not put them in this repo. The Pebble app asks for permission the first time the app contacts a new server, and that first upload fails.
 
 ## Development

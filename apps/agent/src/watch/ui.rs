@@ -27,6 +27,8 @@ const MAX_SECONDS: u32 = 60;
 const MIN_SECONDS: u32 = 2;
 /// How long the phone gets to start the stream.
 const START_SECONDS: u32 = 10;
+/// Time for the buzz to end before the microphone can record it.
+const BUZZ_DELAY: Duration = Duration::from_millis(500);
 /// How long "Sent" shows before the app closes.
 const CLOSE_DELAY: Duration = Duration::from_millis(1500);
 
@@ -61,7 +63,8 @@ enum State {
 
 struct Ui {
     state: State,
-    phone_ready: bool,
+    /// Whether to buzz before recording. Unknown until the phone is ready.
+    buzz: Option<bool>,
     color: GColor,
     /// Length of the recording, which the clock and bar show.
     recorded: u32,
@@ -167,7 +170,7 @@ pub fn create() {
     let hint = text(HINT, SystemFont::Gothic18, GCOLOR_LIGHT_GRAY, TextAlignment::Right);
     UI.set(Ui {
         state: State::Failed,
-        phone_ready: false,
+        buzz: None,
         color: GCOLOR_BLACK,
         recorded: 0,
         shapes,
@@ -205,7 +208,16 @@ fn press() {
 
 fn start() {
     show_recording(State::Starting { seconds: 0 }, GCOLOR_VIVID_CERULEAN, c"Starting".into(), CString::default());
-    if UI.with(|ui| ui.phone_ready) == Some(true) {
+    if let Some(buzz) = UI.with(|ui| ui.buzz).flatten() {
+        prepare_mic(buzz);
+    }
+}
+
+fn prepare_mic(buzz: bool) {
+    if buzz {
+        mic::vibrate();
+        Timer::once(BUZZ_DELAY, start_mic);
+    } else {
         start_mic();
     }
 }
@@ -216,10 +228,10 @@ fn start_mic() {
     }
 }
 
-pub fn phone_ready() {
-    UI.with(|ui| ui.phone_ready = true);
+pub fn phone_ready(buzz: bool) {
+    UI.with(|ui| ui.buzz = Some(buzz));
     if matches!(state(), State::Starting { .. }) {
-        start_mic();
+        prepare_mic(buzz);
     }
 }
 
@@ -251,7 +263,7 @@ fn tick() {
     }
 }
 
-/// Does not vibrate: the microphone would record it, louder than the speech.
+/// Does not buzz: the microphone would record it, louder than the speech.
 pub fn mic_started() {
     listening(0);
 }
